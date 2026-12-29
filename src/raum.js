@@ -1,6 +1,7 @@
 // Eine Lobby als reine Funktionen: Sitze, Host, Einstellungen, Fristen. Kein Netzwerk, keine Uhr:
 // Die Zeit kommt immer als „jetzt“ von außen. Alles in „raum“ ist einfaches JSON und wird so gespeichert.
 
+import { BOTS, entscheide } from './bot.js';
 import { inWorten, mischen, neuesDeck } from './karten.js';
 import * as Poker from './poker.js';
 import { verbiete } from './regelfehler.js';
@@ -11,6 +12,7 @@ const SEKUNDE = 1000, MINUTE = 60 * SEKUNDE;
 
 export const ZEITEN = {
   zug: 60 * SEKUNDE,          // Zugzeit
+  bot: SEKUNDE,               // Bots „überlegen“ ein- bis zweieinhalbmal so lang, damit man mitkommt
   aufdecken: 1.6 * SEKUNDE,   // alle All-in: Abstand zwischen den Tischkarten
   ergebnis: 8 * SEKUNDE,      // Ergebnis stehen lassen, dann nächste Runde
   anlauf: 3 * SEKUNDE,        // wieder genug Spieler: kurz warten, dann geht es weiter
@@ -56,7 +58,7 @@ export function neuerRaum(code, jetzt, zeiten = {}) {
     zeiten: { ...ZEITEN, ...zeiten },
     einstellungen: { startchips: 1000, klein: 5, gross: 10 },
     host: null,
-    spieler: [],            // { id, token, name, platz, chips, verbunden, getrenntSeit, aussetzen }
+    spieler: [],            // { id, token, name, platz, chips, verbunden, getrenntSeit, aussetzen }, Bots dazu { bot: { mut } }
     naechsteId: 1,
     laeuft: false,          // vom Host gestartet
     nummer: 0,              // der wievielten Runde
@@ -69,6 +71,18 @@ export function neuerRaum(code, jetzt, zeiten = {}) {
 
 export const finde = (raum, id) => raum.spieler.find((s) => s.id === id) ?? null;
 const pruefeHost = (raum, id) => { if (raum.host !== id) verbiete('Das kann nur der Host.'); };
+const menschen = (raum) => raum.spieler.filter((s) => !s.bot);
+
+function setzeHin(raum, mehr, jetzt) {
+  const belegt = new Set(raum.spieler.map((s) => s.platz));
+  const platz = Array.from({ length: PLAETZE }, (_, i) => i).find((i) => !belegt.has(i));
+  if (platz === undefined) verbiete('Der Tisch ist voll.');
+  const neu = { id: raum.naechsteId++, platz, chips: raum.einstellungen.startchips, verbunden: true, getrenntSeit: null, aussetzen: false, ...mehr };
+  raum.spieler.push(neu);
+  if (!neu.bot) raum.host ??= neu.id;
+  gleicheAb(raum, jetzt);
+  return neu;
+}
 
 // Mit bekanntem Token zurück auf den alten Platz, sonst auf einen neuen
 export function beitreten(raum, { name, token }, jetzt) {
@@ -76,29 +90,30 @@ export function beitreten(raum, { name, token }, jetzt) {
   if (alt) return alt;
   const sauber = saubererName(name);
   if (!sauber) verbiete('Bitte gib einen Spitznamen ein.');
-  const belegt = new Set(raum.spieler.map((s) => s.platz));
-  const platz = Array.from({ length: PLAETZE }, (_, i) => i).find((i) => !belegt.has(i));
-  if (platz === undefined) verbiete('Der Tisch ist voll.');
-  const neu = {
-    id: raum.naechsteId++, token: neuesToken(), name: freierName(raum, sauber), platz,
-    chips: raum.einstellungen.startchips, verbunden: true, getrenntSeit: null, aussetzen: false,
-  };
-  raum.spieler.push(neu);
-  raum.host ??= neu.id;
-  gleicheAb(raum, jetzt);
-  return neu;
+  // Am vollen Tisch macht der zuletzt dazugekommene Bot Platz
+  const bot = raum.spieler.findLast((s) => s.bot);
+  if (bot && raum.spieler.length === PLAETZE) verlassen(raum, bot.id, jetzt);
+  return setzeHin(raum, { token: neuesToken(), name: freierName(raum, sauber) }, jetzt);
+}
+
+// Ein Bot ist ein Spieler ohne Verbindung und ohne Token. Seine Züge macht fristVorbei().
+export function botDazu(raum, id, jetzt) {
+  pruefeHost(raum, id);
+  const belegt = new Set(raum.spieler.map((s) => s.name.toLowerCase()));
+  const { name, mut } = mischen(BOTS).find((b) => !belegt.has(b.name.toLowerCase()));   // mehr Namen als Plätze, einer ist immer frei
+  setzeHin(raum, { token: null, name, bot: { mut } }, jetzt);
 }
 
 export function setzeVerbunden(raum, id, da, jetzt) {
   const s = finde(raum, id);
-  if (!s || s.verbunden === da) return;
+  if (!s || s.bot || s.verbunden === da) return;
   s.verbunden = da;
   s.getrenntSeit = da ? null : jetzt;
 }
 
 // Nächster Host: wer am längsten dabei ist, Verbundene zuerst
 function nachruecken(raum) {
-  const andere = raum.spieler.filter((s) => s.id !== raum.host);
+  const andere = menschen(raum).filter((s) => s.id !== raum.host);
   raum.host = (andere.find((s) => s.verbunden) ?? andere[0])?.id ?? null;
 }
 
@@ -130,12 +145,15 @@ export function einstellen(raum, id, { startchips, klein, gross }) {
 /* ---------- Spiel ---------- */
 
 const inRunde = (raum, id) => Boolean(raum.runde && !raum.runde.ergebnis && raum.runde.spieler.some((s) => s.id === id));
-const spielbereit = (raum) => raum.spieler.filter((s) => s.chips > 0 && !s.aussetzen).sort((a, b) => a.platz - b.platz);
+// Bots kaufen von selbst nach, sind also immer bereit
+const spielbereit = (raum) => raum.spieler.filter((s) => s.bot || (s.chips > 0 && !s.aussetzen)).sort((a, b) => a.platz - b.platz);
+// Ohne einen Menschen am Tisch hören die Bots auf, sonst spielten sie allein weiter
+const genugDa = (raum) => { const da = spielbereit(raum); return da.length > 1 && da.some((s) => !s.bot); };
 
 export function starten(raum, id, jetzt) {
   pruefeHost(raum, id);
   if (raum.laeuft) return;
-  if (spielbereit(raum).length < 2) verbiete('Ihr braucht mindestens zwei Spieler.');
+  if (!genugDa(raum)) verbiete('Ihr braucht mindestens zwei Spieler.');
   raum.laeuft = true;
   neueRunde(raum, jetzt);
 }
@@ -162,8 +180,9 @@ export function nachkaufen(raum, id, jetzt) {
 }
 
 function neueRunde(raum, jetzt, deck = mischen(neuesDeck())) {
+  if (!genugDa(raum)) { raum.runde = null; raum.frist = null; return; }
+  for (const s of raum.spieler) if (s.bot && !s.chips) s.chips = raum.einstellungen.startchips;
   const sitze = spielbereit(raum);
-  if (sitze.length < 2) { raum.runde = null; raum.frist = null; return; }
   const nachPlatz = (platz) => sitze.find((s) => s.platz > platz) ?? sitze[0];
   let button = raum.button === null ? sitze[0] : nachPlatz(raum.button);
   // Zu zweit ist der andere Big Blind. Niemand soll ihn zweimal hintereinander zahlen.
@@ -185,11 +204,31 @@ function gleicheAb(raum, jetzt) {
     r.abgerechnet = Boolean(r.ergebnis);   // danach gehören die Chips wieder dem Raum, etwa zum Nachkaufen
   }
   if (r && !r.ergebnis) {
-    if (raum.frist?.zug !== r.zug) raum.frist = { art: r.offen ? 'aufdecken' : 'zug', um: jetzt + (r.offen ? z.aufdecken : z.zug), zug: r.zug };
+    if (raum.frist?.zug !== r.zug) {
+      const bot = !r.offen && finde(raum, r.spieler[r.dran].id)?.bot;
+      raum.frist = { art: r.offen ? 'aufdecken' : bot ? 'bot' : 'zug', um: jetzt + (r.offen ? z.aufdecken : bot ? bedenkzeit(raum) : z.zug), zug: r.zug };
+    }
   } else if (r && raum.frist?.art !== 'runde') {
     raum.frist = { art: 'runde', um: jetzt + z.ergebnis };
   } else if (!r && raum.laeuft) {
-    raum.frist = spielbereit(raum).length < 2 ? null : raum.frist ?? { art: 'runde', um: jetzt + z.anlauf };
+    raum.frist = !genugDa(raum) ? null : raum.frist ?? { art: 'runde', um: jetzt + z.anlauf };
+  }
+}
+
+// Zufällig, damit die Zeit nichts über die Karten verrät. Sind alle Menschen raus, geht es zügig weiter.
+function bedenkzeit(raum) {
+  const zeit = raum.zeiten.bot ?? ZEITEN.bot;
+  const zugesehen = raum.runde.spieler.every((s) => s.raus || finde(raum, s.id)?.bot);
+  return Math.round(zeit * (zugesehen ? .7 : 1 + 1.5 * Math.random()));
+}
+
+function botZug(raum, jetzt) {
+  const r = raum.runde, { id } = r.spieler[r.dran];
+  try {
+    Poker.handle(r, id, entscheide(sichtFuer(raum, id, jetzt), finde(raum, id).bot.mut));
+  } catch (fehler) {
+    console.error('Fehler im Zug eines Bots:', fehler?.name);   // ohne Inhalt, er könnte Karten enthalten
+    Poker.verpasst(r);                                          // der Tisch soll deswegen nicht stehen bleiben
   }
 }
 
@@ -197,6 +236,7 @@ function fristVorbei(raum, jetzt) {
   const { art } = raum.frist;
   if (art === 'runde') return neueRunde(raum, jetzt);
   if (art === 'aufdecken') Poker.deckeAuf(raum.runde);
+  if (art === 'bot') botZug(raum, jetzt);
   if (art === 'zug') {
     // Wer die Zugzeit verpasst, setzt ab der nächsten Runde aus, sonst wartet der Tisch jedes Mal wieder
     const s = finde(raum, Poker.verpasst(raum.runde));
@@ -209,7 +249,7 @@ function fristVorbei(raum, jetzt) {
 
 function hostFrist(raum) {
   const host = finde(raum, raum.host);
-  if (!host || host.verbunden || !raum.spieler.some((s) => s.verbunden)) return Infinity;
+  if (!host || host.verbunden || !menschen(raum).some((s) => s.verbunden)) return Infinity;
   return host.getrenntSeit + raum.zeiten.host;
 }
 
@@ -235,7 +275,7 @@ export function sichtFuer(raum, id, jetzt) {
     laeuft: raum.laeuft,
     einstellungen: { startchips: raum.einstellungen.startchips, klein: raum.einstellungen.klein, gross: raum.einstellungen.gross },
     spieler: raum.spieler.map((s) => ({
-      id: s.id, name: s.name, platz: s.platz, chips: s.chips, verbunden: s.verbunden, aussetzen: s.aussetzen,
+      id: s.id, name: s.name, bot: Boolean(s.bot), platz: s.platz, chips: s.chips, verbunden: s.verbunden, aussetzen: s.aussetzen,
       hand: r ? handSicht(r, s.id, id) : null,
     })),
     runde: r && rundenSicht(r, id),

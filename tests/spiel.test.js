@@ -124,6 +124,7 @@ test('Kein Spieler bekommt je fremde Karten, das Deck oder ein Token zu sehen', 
   let gesehen = 0, offen = 0, fehler = 0;
   for (let lauf = 0; lauf < 60; lauf++) {
     const raum = raumMit(2 + w(6), { startchips: 40 + w(400), klein: 5, gross: 10 });
+    if (lauf % 2) for (let i = 1 + w(3); i > 0 && raum.spieler.length < 8; i--) Raum.botDazu(raum, 1, uhr);
     Raum.starten(raum, 1, uhr);
     for (let i = 0; i < 250; i++) {
       // Der Stand muss auch das Speichern überstehen
@@ -131,8 +132,8 @@ test('Kein Spieler bekommt je fremde Karten, das Deck oder ein Token zu sehen', 
       const r = raum.runde;
       for (const { id } of raum.spieler) {
         const text = JSON.stringify(Raum.sichtFuer(raum, id, uhr)), sicht = JSON.parse(text);
-        for (const s of raum.spieler) assert.ok(!text.includes(s.token), 'Token gesendet');
-        assert.ok(!/"(deck|token)"/i.test(text));
+        for (const s of raum.spieler) assert.ok(s.bot || !text.includes(s.token), 'Token gesendet');
+        assert.ok(!/"(deck|token|mut)"/i.test(text));
         if (!r) continue;
         const aufgedeckt = r.offen || r.ergebnis?.showdown;
         const verboten = new Set(r.deck);
@@ -147,7 +148,7 @@ test('Kein Spieler bekommt je fremde Karten, das Deck oder ein Token zu sehen', 
       if (!w(60) && raum.spieler.length > 2) Raum.verlassen(raum, raum.spieler[w(raum.spieler.length)].id, uhr);
       if (!w(40) && raum.spieler.length < 8) Raum.beitreten(raum, { name: 'Neu' }, uhr);
       for (const s of raum.spieler) { if (s.aussetzen && !w(3)) Raum.weiterspielen(raum, s.id, uhr); if (!s.chips && raum.runde?.ergebnis) Raum.nachkaufen(raum, s.id, uhr); }
-      const lebt = raum.runde && !raum.runde.ergebnis && !raum.runde.offen;
+      const lebt = raum.frist?.art === 'zug';
       if (lebt && w(30)) {
         const m = Raum.sichtFuer(raum, dran(raum), uhr).runde.moeglich;
         try { const a = w(6); if (a === 0) tu(raum, 'fold'); else if (a === 1) tu(raum, 'raise', w(500)); else if (a === 2 && m.max) tu(raum, 'raise', m.max); else tu(raum, m.check ? 'check' : 'call'); } catch (e) {

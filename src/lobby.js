@@ -15,6 +15,7 @@ export const ENDE = { entfernt: 4003, unbekannt: 4004, voll: 4013, zuviel: 4029,
 const BEFEHLE = {
   verlassen: (raum, id, n, jetzt) => Raum.verlassen(raum, id, jetzt),
   entfernen: (raum, id, n, jetzt) => Raum.entfernen(raum, id, n.spieler, jetzt),
+  bot: (raum, id, n, jetzt) => Raum.botDazu(raum, id, jetzt),
   einstellen: (raum, id, n) => Raum.einstellen(raum, id, n),
   starten: (raum, id, n, jetzt) => Raum.starten(raum, id, jetzt),
   aktion: (raum, id, n, jetzt) => Raum.aktion(raum, id, n, jetzt),

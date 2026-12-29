@@ -251,11 +251,20 @@ function zeichneLobby() {
       el('b', {}, s.name),
       s.id === stand.ich && el('span', { class: 'marke' }, 'du'),
       s.id === stand.host && el('span', { class: 'marke' }, 'Host'),
+      s.bot && el('span', { class: 'marke' }, 'Bot'),
       el('span', { class: 'klein' }, [`${zahl(s.chips)} Chips`, !s.verbunden && 'nicht verbunden', s.aussetzen && 'setzt aus'].filter(Boolean).join(' · '))),
     host && s.id !== stand.ich && el('button', {
       type: 'button', class: 'knopf leise', 'aria-label': `${s.name} entfernen`,
-      onclick: () => frage(`${s.name} entfernen?`, 'Der Platz wird frei, die Chips sind weg.', 'Entfernen', () => Leitung.sende({ typ: 'entfernen', spieler: s.id })),
+      onclick: () => {
+        const weg = () => Leitung.sende({ typ: 'entfernen', spieler: s.id });
+        if (s.bot) weg(); else frage(`${s.name} entfernen?`, 'Der Platz wird frei, die Chips sind weg.', 'Entfernen', weg);
+      },
     }, 'Entfernen'))));
+
+  const voll = stand.spieler.length === 8;
+  $('bot-dazu').hidden = !host;
+  $('bot-dazu').disabled = voll;
+  $('bot-hinweis').hidden = !voll || !stand.spieler.some((s) => s.bot);
 
   $('einstellungen-text').textContent = `${zahl(startchips)} Startchips, Blinds ${zahl(klein)}/${zahl(gross)}`;
   $('e-auf').hidden = !host;
@@ -273,7 +282,7 @@ function zeichneLobby() {
   $('starten').hidden = !host || stand.laeuft;
   $('starten').disabled = stand.spieler.length < 2;
   const hinweis = stand.laeuft ? '' : host
-    ? (stand.spieler.length < 2 ? 'Ihr braucht mindestens zwei Spieler.' : '')
+    ? (stand.spieler.length < 2 ? 'Teile den Link oder füge einen Bot hinzu.' : '')
     : `Warte auf ${nenne(stand.host)}: Der Host startet das Spiel.`;
   $('starten-text').textContent = hinweis;
   $('starten-text').hidden = !hinweis;
@@ -304,6 +313,7 @@ $('einstellungen').onsubmit = (e) => {
   Leitung.sende({ typ: 'einstellen', startchips, klein, gross });
   document.activeElement?.blur();
 };
+$('bot-dazu').onclick = () => Leitung.sende({ typ: 'bot' });
 $('starten').onclick = () => Leitung.sende({ typ: 'starten' });
 $('verlassen').onclick = () => frage('Lobby verlassen?', 'Dein Platz und deine Chips sind dann weg.', 'Verlassen', () => Leitung.sende({ typ: 'verlassen' }));
 
@@ -337,7 +347,7 @@ const setzeText = (id, text) => { if ($(id).textContent !== text) $(id).textCont
 function lage(s) {
   const h = s.hand, gewinn = gewinnVon(s.id);
   if (gewinn) return `+${zahl(gewinn.betrag)}`;
-  if (s.id === stand.runde?.dran) return 'ist dran';
+  if (s.id === stand.runde?.dran) return s.bot ? 'überlegt' : 'ist dran';
   if (h?.raus) return 'Fold';
   if (h?.allin) return 'All-in';
   if (!s.verbunden) return 'offline';
@@ -349,7 +359,7 @@ function lage(s) {
 function platz(s, ort, siegerkarten) {
   const h = s.hand, dran = s.id === stand.runde?.dran, gewinn = gewinnVon(s.id);
   const e = el('li', { class: `platz${dran ? ' dran' : ''}${!h || h.raus ? ' raus' : ''}${gewinn ? ' sieger' : ''}`, 'data-id': s.id },
-    el('b', { class: 'name' }, s.name), h?.rolle && marke(h.rolle),
+    el('b', { class: 'name' }, s.name), s.bot && el('span', { class: 'rolle bot' }, 'Bot'), h?.rolle && marke(h.rolle),
     h?.karten
       ? el('ul', { class: 'offen', 'aria-label': `Karten von ${s.name}` }, ...h.karten.map((k) => karte(k, siegerkarten.has(k) ? 'mini gewinnt' : 'mini')))
       : el('span', { class: 'chips' }, zahl(s.chips), el('span', { class: s.chips >= 1e6 ? 'nur-vorlesen' : 'wort' }, ' Chips')),
@@ -389,11 +399,11 @@ function zeichneTisch() {
 
 function ansage() {
   const r = stand.runde;
-  if (!r) return 'Pause: Es braucht zwei Spieler mit Chips.';
+  if (!r) return stand.frist ? 'Gleich geht es weiter.' : stand.spieler.some((s) => s.bot) ? 'Pause: Die Bots warten auf euch.' : 'Pause: Es braucht zwei Spieler mit Chips.';
   if (r.ergebnis) return r.ergebnis.gewinne.map((g) => `${g.id === stand.ich ? 'Du gewinnst' : `${g.name} gewinnt`} ${zahl(g.betrag)}${g.hand ? `: ${g.hand}` : ''}`).join('\n');
   if (stand.frist?.art === 'aufdecken') return 'Alle Hände liegen offen.';
   if (r.moeglich) return r.moeglich.call ? `Du bist dran, ${zahl(r.moeglich.call)} zum Mitgehen` : 'Du bist dran';
-  return `${nenne(r.dran)} ist dran`;
+  return `${nenne(r.dran)} ${stand.frist?.art === 'bot' ? 'überlegt' : 'ist dran'}`;
 }
 
 /* ---------- Eigene Hand und Knöpfe ---------- */
@@ -502,7 +512,7 @@ $('raise').onsubmit = (e) => { e.preventDefault(); if (!$('r-los').disabled) zie
 function tickt() {
   if (!stand?.laeuft) return;
   const { frist, runde: r } = stand, rest = sekunden(), dran = Boolean(r?.moeglich);
-  for (const e of document.querySelectorAll('.platz .rest')) e.textContent = ` · ${rest} s`;
+  for (const e of document.querySelectorAll('.platz .rest')) e.textContent = frist?.art === 'zug' ? ` · ${rest} s` : ' …';
   $('uhr').hidden = !dran;
   if (dran) $('uhr-balken').style.transform = `scaleX(${Math.max(0, Math.min(1, (fristEnde - performance.now()) / 60_000))})`;
   $('uhr').classList.toggle('knapp', rest <= 10);

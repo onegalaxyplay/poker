@@ -121,7 +121,7 @@ body {
 }
 .kasten h2 { font-size: 18px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; }
 .kasten h2 small { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--text-leise); }
-.kasten > h2 + * { margin-top: 10px; }
+.kasten > h2 + *, .zeile + .leute { margin-top: 10px; }
 .zeile { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .zeile .knopf { flex: none; }
 #einstellungen { margin-top: 16px; }
@@ -140,6 +140,7 @@ body {
 .leute b { font-weight: 600; }
 .leute .klein { display: block; }
 .leute .knopf { flex: none; font-size: 14px; }
+.leute + p { margin-top: 8px; }
 .marke { display: inline-block; margin-left: 6px; padding: 1px 9px; border: 1px solid var(--rand-stark); border-radius: 999px; font-size: 12.5px; font-weight: 550; color: var(--text-leise); white-space: nowrap; }
 
 /* ---------- Tisch ---------- */
@@ -166,6 +167,7 @@ body {
 .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 650; }
 .rolle { flex: none; padding: 0 5px; border: 1px solid var(--rand-stark); border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 16px; color: var(--text-leise); background: var(--flaeche); text-decoration: none; }
 .platz .rolle { position: absolute; top: -9px; left: 10px; }
+.platz .bot { left: auto; right: 10px; }
 .stapel { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
 #hand-rolle:empty { display: none; }
 #hand-rolle { display: flex; align-items: center; gap: 7px; }
