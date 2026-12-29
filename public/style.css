@@ -142,6 +142,123 @@ body {
 .leute .knopf { flex: none; font-size: 14px; }
 .marke { display: inline-block; margin-left: 6px; padding: 1px 9px; border: 1px solid var(--rand-stark); border-radius: 999px; font-size: 12.5px; font-weight: 550; color: var(--text-leise); white-space: nowrap; }
 
+/* ---------- Tisch ---------- */
+
+#ansicht-tisch { max-width: 560px; padding: 8px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left)); grid-template-rows: auto auto auto 1fr auto; align-content: stretch; gap: 12px; }
+.tischkopf { display: flex; align-items: center; justify-content: space-between; }
+.tischkopf h1 { font-weight: 500; }
+
+.tisch { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 10px; align-items: center; justify-items: center; min-height: 150px; }
+/* reicht bis hinter die Tischkarten, dort endet der eigene Faden */
+.netz { position: absolute; inset: 0 0 -14px; width: 100%; height: calc(100% + 14px); overflow: visible; pointer-events: none; }
+.netz line { stroke: var(--faden); stroke-width: 2.4; stroke-linecap: round; }
+.netz .raus { stroke-width: 1.6; stroke-dasharray: 1 7; }
+.netz .dran, .netz .sieger { stroke: var(--gold); stroke-width: 5; }
+.plaetze { display: contents; }
+
+.platz {
+  position: relative; width: 100%; max-width: 156px; padding: 8px 8px 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 1px; text-align: center;
+  border: 1.5px solid var(--rand-stark); border-radius: 18px; background: var(--flaeche);
+  box-shadow: 0 2px 10px rgba(var(--schatten), .07);
+  font-size: 13px; line-height: 1.35;
+}
+.name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 650; }
+.rolle { flex: none; padding: 0 5px; border: 1px solid var(--rand-stark); border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 16px; color: var(--text-leise); background: var(--flaeche); text-decoration: none; }
+.platz .rolle { position: absolute; top: -9px; left: 10px; }
+.stapel { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
+#hand-rolle:empty { display: none; }
+#hand-rolle { display: flex; align-items: center; gap: 7px; }
+.chips { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lage { min-height: 17.5px; color: var(--text-leise); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.platz.raus { border-style: dashed; box-shadow: none; }
+.platz.raus > .name, .platz.raus > .chips { color: var(--text-leise); font-weight: 500; }
+.platz.dran, .platz.sieger, .hand.dran, .hand.sieger { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 26%, transparent); }
+.platz.dran .lage, .platz.sieger .lage { color: var(--text); font-weight: 650; }
+.mitworten { font-size: 11.5px; line-height: 1.25; }
+.einsatz { padding: 0 9px; border-radius: 999px; background: var(--marke-hg); color: var(--marke-text); font-size: 12.5px; font-weight: 650; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.platz .einsatz { position: absolute; bottom: -11px; }
+
+.pot {
+  z-index: 1; min-width: 88px; padding: 7px 14px 9px; text-align: center; white-space: nowrap;
+  border: 2px solid var(--text); border-radius: 26px; background: var(--flaeche);
+  box-shadow: 0 0 0 6px rgba(var(--schatten), .06), 0 8px 26px rgba(var(--schatten), .1);
+}
+.pot span { display: block; font-size: 12.5px; line-height: 1.2; color: var(--text-leise); }
+.pot b { display: block; font-size: 21px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.pot.lang { padding-inline: 11px; }
+.pot.lang b { font-size: 17px; }
+.pot small { display: block; white-space: pre-line; font-size: 11.5px; line-height: 1.3; color: var(--text-leise); }
+
+/* ---------- Karten ---------- */
+
+.tischkarten, .handkarten, .offen { display: flex; justify-content: center; gap: 8px; }
+.tischkarten { position: relative; }
+.karte {
+  flex: none; width: 54px; height: 74px; padding: 6px 0 7px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  border: 1.5px solid var(--rand-stark); border-radius: 12px; background: var(--flaeche); color: var(--ton);
+  box-shadow: 0 2px 8px rgba(var(--schatten), .08);
+}
+.karte b { font-size: 26px; line-height: 1; font-weight: 700; letter-spacing: -.04em; }
+.karte svg { width: 25px; height: 25px; fill: currentColor; }
+.karte.leer { border-style: dashed; background: var(--hintergrund); box-shadow: none; }
+.karte.weg { opacity: .4; }
+.karte.gewinnt { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 32%, transparent); }
+.karte.mini { width: 42px; height: 28px; padding: 0 5px; flex-direction: row; justify-content: center; gap: 3px; border-radius: 8px; box-shadow: none; }
+.karte.mini b { font-size: 16px; }
+.karte.mini svg { width: 14px; height: 14px; }
+.karte.mini.gewinnt { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 32%, transparent); }
+.offen { gap: 4px; margin: 2px 0; }
+.karte.neu:not(.leer) { animation: auflegen .35s var(--sanft) both; }
+@keyframes auflegen { from { opacity: 0; transform: translateY(-10px) scale(.94); } }
+
+.ansagen { display: grid; align-content: start; gap: 4px; min-height: 66px; text-align: center; }
+.ansage { font-size: 16px; line-height: 1.35; font-weight: 650; white-space: pre-line; text-wrap: balance; }
+.verlauf { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; font-size: 13.5px; color: var(--text-leise); font-variant-numeric: tabular-nums; }
+
+/* ---------- Eigene Hand ---------- */
+
+.hand { position: sticky; z-index: 2; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 12px; display: grid; gap: 12px; overflow: clip; }
+.hand.frei { position: relative; bottom: 0; }
+.uhr { position: absolute; inset: 0 0 auto; height: 5px; background: var(--rand); }
+.uhr i { display: block; height: 100%; background: var(--gold); transform-origin: left; transition: transform .25s linear; }
+.uhr.knapp i { background: var(--rot); }
+.handzeile { display: flex; align-items: center; gap: 12px; }
+.handkarten { gap: 6px; }
+.handtext { flex: 1; min-width: 0; }
+.worte { font-size: 16.5px; line-height: 1.3; font-weight: 650; }
+.drei { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hand .knopf { min-height: 50px; padding-inline: 8px; font-variant-numeric: tabular-nums; }
+.pause { display: grid; gap: 10px; min-height: 50px; align-content: center; text-align: center; color: var(--text-leise); font-variant-numeric: tabular-nums; }
+.pause.mit-knopf { grid-template-columns: minmax(0, 1fr) auto; align-items: center; text-align: left; }
+.pause .knopf { padding-inline: 20px; }
+
+.raise { display: grid; gap: 10px; }
+.schnell { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.hand .schnell .knopf { min-height: 44px; color: var(--text); }
+.betrag { display: grid; grid-template-columns: minmax(0, 1fr) 112px; align-items: center; gap: 12px; }
+.betrag input[type="text"] { text-align: center; padding-inline: 8px; font-weight: 650; }
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; touch-action: pan-y; cursor: pointer; border-radius: 999px; }
+input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: 999px; background: linear-gradient(to right, var(--gold) var(--voll, 0%), var(--rand) var(--voll, 0%)); }
+input[type="range"]::-moz-range-track { height: 8px; border-radius: 999px; background: linear-gradient(to right, var(--gold) var(--voll, 0%), var(--rand) var(--voll, 0%)); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; border: 2px solid var(--text); background: var(--flaeche); }
+input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--text); background: var(--flaeche); }
+
+.nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 359px) { .chips .wort { display: none; } .karte { width: 48px; height: 68px; } .tischkarten { gap: 6px; } .hand .knopf { font-size: 15px; } }
+/* Niedrige Bildschirme: Auch zu acht sollen die Tischkarten über dem Handfeld zu sehen sein */
+@media (max-height: 640px) and (max-width: 599px) {
+  #ansicht-tisch { gap: 7px; padding-top: 5px; }
+  .tisch { row-gap: 15px; min-height: 140px; }
+  .hand { gap: 8px; padding: 10px; }
+  .karte:not(.mini) { width: 48px; height: 60px; padding: 5px 0; border-radius: 10px; }
+  .karte:not(.mini) b { font-size: 22px; }
+  .karte:not(.mini) svg { width: 21px; height: 21px; }
+}
+@media (min-width: 600px) { .platz { font-size: 14px; } .name { font-size: 16px; } #ansicht-tisch { gap: 18px; } .karte { width: 62px; height: 86px; } }
+
 /* ---------- Knöpfe und Felder ---------- */
 
 .knopf {

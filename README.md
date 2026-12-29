@@ -1,3 +1,44 @@
 # Poker
 
-Texas Hold'em mit Freunden für https://poker.samuel.tools.
+Texas Hold'em mit Freunden für https://poker.samuel.tools. Nur Spielchips, keine Konten, 2 bis 8 Spieler je Lobby.
+
+Läuft als Cloudflare Worker mit einem Durable Object pro Lobby. Der Server entscheidet alles, jeder Browser bekommt nur die eigenen Karten.
+
+## Aufbau
+
+- `public/` Seite aus reinem HTML, CSS und JavaScript, ohne Bibliotheken und Build
+- `src/karten.js` Deck, Mischen, Handbewertung
+- `src/poker.js` Ablauf einer Runde, Einsätze, Side Pots
+- `src/raum.js` Sitze, Host, Einstellungen, Fristen. `sichtFuer()` baut als einzige Stelle, was ein Spieler sehen darf
+- `src/lobby.js` Durable Object: Verbindungen, Speicher, Wecker
+- `src/worker.js` Adressen, Origin-Prüfung, Bremse gegen das Durchprobieren von Codes
+- `grafik/` Quellen für Vorschaubild und Symbol
+
+Karten, Poker und Raum sind reine Funktionen ohne Netzwerk und Uhr. Zeiten stehen oben in `src/raum.js`.
+
+## Lokal
+
+Braucht Node.js ab Version 22.
+
+```bash
+npm install
+npm start
+```
+
+Die Seite liegt dann auf http://localhost:8787. Für einen zweiten Spieler im selben Browser http://127.0.0.1:8787 öffnen, die beiden Adressen haben getrennte Speicher.
+
+## Tests
+
+```bash
+npm test
+```
+
+`karten`, `poker` und `spiel` prüfen die Regeln und dass keine Nachricht fremde Karten enthält. `lobby` und `durchlauf` starten dafür einen eigenen lokalen Server und spielen mit mehreren Clients, auch über einen Neustart mitten in der Runde hinweg.
+
+## Veröffentlichen
+
+```bash
+npx wrangler deploy
+```
+
+Geht sofort live. Bei Änderungen an `style.css` oder `script.js` die `?v=`-Nummer in `public/index.html` erhöhen.

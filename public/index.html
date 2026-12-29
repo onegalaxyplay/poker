@@ -86,6 +86,7 @@
   </section>
 
   <div class="felder">
+    <button type="button" class="knopf haupt" id="zum-tisch" hidden>Zum Tisch</button>
     <button type="button" class="knopf haupt" id="starten" hidden>Spiel starten</button>
     <p id="starten-text" class="klein mittig" role="status" hidden></p>
   </div>
@@ -107,6 +108,61 @@
   </section>
 
   <button type="button" class="knopf leise" id="verlassen">Lobby verlassen</button>
+</main>
+
+<!-- ===== Tisch ===== -->
+<main id="ansicht-tisch" class="seite" hidden>
+  <header class="tischkopf">
+    <h1 class="klein" id="runde-text"></h1>
+    <button type="button" class="knopf leise" id="zur-lobby">Lobby</button>
+  </header>
+
+  <section class="tisch" id="tisch" aria-label="Mitspieler und Pot">
+    <svg class="netz" id="netz" aria-hidden="true"></svg>
+    <ul id="plaetze" class="plaetze" role="list"></ul>
+    <div class="pot" id="pot"><span>Pot</span><b id="pot-zahl"></b><small id="pot-teile" hidden></small></div>
+  </section>
+
+  <ul id="tischkarten" class="tischkarten" aria-label="Tischkarten"></ul>
+
+  <div class="ansagen">
+    <p id="ansage" class="ansage" role="status"></p>
+    <ul id="verlauf" class="verlauf" aria-label="Letzte Aktionen"></ul>
+  </div>
+
+  <section class="kasten hand" id="hand" aria-label="Deine Hand">
+    <div class="uhr" id="uhr" aria-hidden="true" hidden><i id="uhr-balken"></i></div>
+    <div class="handzeile">
+      <ul id="hand-karten" class="handkarten" aria-label="Deine Karten"></ul>
+      <div class="handtext">
+        <p id="hand-worte" class="worte"></p>
+        <p class="klein stapel"><span id="hand-chips"></span><span id="hand-rolle"></span><span id="hand-einsatz" class="einsatz" hidden></span></p>
+      </div>
+    </div>
+
+    <div id="zug" class="drei">
+      <button type="button" class="knopf" id="z-fold">Fold</button>
+      <button type="button" class="knopf" id="z-mit">Check</button>
+      <button type="button" class="knopf" id="z-raise" aria-expanded="false" aria-controls="raise">Raise</button>
+    </div>
+
+    <form id="raise" class="raise" novalidate hidden>
+      <div class="schnell" id="schnell">
+        <button type="button" class="knopf leise" data-wahl="min">Min</button>
+        <button type="button" class="knopf leise" data-wahl="halb">½ Pot</button>
+        <button type="button" class="knopf leise" data-wahl="pot">Pot</button>
+        <button type="button" class="knopf leise" data-wahl="max">All-in</button>
+      </div>
+      <div class="betrag">
+        <input type="range" id="r-regler" min="0" max="200" step="1" aria-label="Raise auf">
+        <input type="text" id="r-zahl" inputmode="numeric" autocomplete="off" enterkeyhint="go" aria-label="Raise auf, in Chips" aria-describedby="r-hinweis">
+      </div>
+      <p id="r-hinweis" class="klein mittig" hidden></p>
+      <div class="zwei"><button type="button" class="knopf" id="r-zurueck">Zurück</button><button type="submit" class="knopf haupt" id="r-los"></button></div>
+    </form>
+
+    <div id="pause" class="pause" hidden><p id="pause-text"></p><button type="button" class="knopf haupt" id="pause-knopf" hidden></button></div>
+  </section>
 </main>
 
 <dialog id="d-frage" aria-labelledby="t-frage">
