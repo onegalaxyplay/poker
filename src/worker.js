@@ -1,7 +1,8 @@
+import { anschluss, Bremse } from './bremse.js';
 import { Lobby, ENDE } from './lobby.js';
 import { CODE_MUSTER, neuerCode } from './raum.js';
 
-export { Lobby };
+export { Bremse, Lobby };
 
 // Hier kommen nur die Startseite und /api/ an, alle anderen Dateien aus public/ liefert Cloudflare direkt aus.
 export default {
@@ -20,14 +21,14 @@ export default {
     if (!eigeneSeite(request, url)) return antwort(403, { fehler: 'Nicht erlaubt.' });
 
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unbekannt';
-    const { success: ruhig } = await env.BREMSE.limit({ key: ip });
+    const ruhig = await objekt(env, env.BREMSE, anschluss(ip)).zaehle();
 
     if (anlegen) {
       if (request.method !== 'POST') return antwort(405, { fehler: 'Nicht erlaubt.' });
       if (!ruhig) return antwort(429, { fehler: 'Zu viele Versuche. Warte bitte eine Minute.' });
       for (let i = 0; i < 5; i++) {
         const neu = neuerCode();
-        if (await lobby(env, neu).anlegen(neu)) return antwort(201, { code: neu });
+        if (await objekt(env, env.LOBBY, neu).anlegen(neu)) return antwort(201, { code: neu });
       }
       return antwort(503, { fehler: 'Gerade ist kein Code frei. Bitte noch einmal versuchen.' });
     }
@@ -35,14 +36,14 @@ export default {
     if (request.headers.get('Upgrade') !== 'websocket') return antwort(426, { fehler: 'Hier geht es nur per WebSocket weiter.' });
     if (!ruhig) return absage(ENDE.zuviel, 'zu viele Versuche');
     if (!CODE_MUSTER.test(code)) return absage(ENDE.unbekannt, 'unbekannt');
-    const ergebnis = await lobby(env, code).fetch(request);
+    const ergebnis = await objekt(env, env.LOBBY, code).fetch(request);
     if (ergebnis.status === 101) return ergebnis;
     return ergebnis.status === 503 ? absage(ENDE.voll, 'voll') : absage(ENDE.unbekannt, 'unbekannt');
   },
 };
 
-// Lobbys laufen und speichern in der EU, nur der lokale Server kennt das nicht (siehe wrangler.jsonc)
-const lobby = (env, code) => (env.LOKAL === 'ja' ? env.LOBBY : env.LOBBY.jurisdiction('eu')).getByName(code);
+// Alles läuft und speichert in der EU, nur der lokale Server kennt das nicht (siehe wrangler.jsonc)
+const objekt = (env, art, name) => (env.LOKAL === 'ja' ? art : art.jurisdiction('eu')).getByName(name);
 
 // Nur die eigene Seite darf verbinden: Browser schicken den Origin immer mit, fremde Seiten können ihn nicht fälschen
 function eigeneSeite(request, url) {

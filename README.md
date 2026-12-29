@@ -11,7 +11,8 @@ Läuft als Cloudflare Worker mit einem Durable Object pro Lobby. Der Server ents
 - `src/poker.js` Ablauf einer Runde, Einsätze, Side Pots
 - `src/raum.js` Sitze, Host, Einstellungen, Fristen. `sichtFuer()` baut als einzige Stelle, was ein Spieler sehen darf
 - `src/lobby.js` Durable Object: Verbindungen, Speicher, Wecker
-- `src/worker.js` Adressen, Origin-Prüfung, Bremse gegen das Durchprobieren von Codes
+- `src/bremse.js` Zählstelle je IP-Adresse gegen das Durchprobieren von Codes, speichert nichts
+- `src/worker.js` Adressen, Umleitung auf https, Origin-Prüfung
 - `grafik/` Quellen für Vorschaubild und Symbol
 
 Karten, Poker und Raum sind reine Funktionen ohne Netzwerk und Uhr. Zeiten stehen oben in `src/raum.js`.

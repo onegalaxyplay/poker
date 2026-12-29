@@ -12,15 +12,15 @@
   // Die Startseite läuft durch den Worker, damit er http auf https umleiten kann
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/", "/api/*"] },
 
-  // Ein Durable Object pro Lobby
-  "durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }] },
-  "exports": { "Lobby": { "type": "durable-object", "storage": "sqlite" } },
+  // Ein Durable Object pro Lobby, dazu eine Zählstelle je IP-Adresse
+  "durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }, { "name": "BREMSE", "class_name": "Bremse" }] },
+  "exports": {
+    "Lobby": { "type": "durable-object", "storage": "sqlite" },
+    "Bremse": { "type": "durable-object", "storage": "sqlite" }
+  },
 
   // „npm start“ stellt auf „ja“: Der lokale Server kann weder https noch den Speicherort EU
   "vars": { "LOKAL": "nein" },
-
-  // Gegen das Durchprobieren von Codes. Nicht zu knapp: Freunde im selben WLAN teilen sich eine IP-Adresse.
-  "ratelimits": [{ "name": "BREMSE", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
 
   "observability": { "enabled": false },
   "send_metrics": false

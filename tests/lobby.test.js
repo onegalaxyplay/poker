@@ -137,5 +137,7 @@ test('Aufräumen: offene Seiten halten die Lobby, danach ist alles weg', async (
 
 test('Bremse gegen das Durchprobieren von Codes', async () => {
   const codes = await Promise.all(Array.from({ length: 70 }, () => new Client(server, Raum.neuerCode(), { name: 'X' }).zu));
+  assert.ok(codes.filter((x) => x === 4004).length <= 60);
   assert.ok(codes.includes(4029));
+  assert.match((await server.neueLobby()).fehler, /Minute/, 'auch neue Lobbys erst später wieder');
 });
