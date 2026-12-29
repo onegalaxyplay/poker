@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import * as Raum from './raum.js';
+import { Regelfehler } from './regelfehler.js';
 
 // Eine Lobby = ein Durable Object. Hier stehen nur Verbindungen, Speicher und Wecker; die Regeln sind in raum.js.
 // Zwischen zwei Nachrichten kann das Objekt aus dem Arbeitsspeicher fliegen (Hibernation). Deshalb liegt der Stand
@@ -12,15 +13,20 @@ const BREMSE = { anzahl: 30, ms: 10_000 };  // Nachrichten je Verbindung
 export const ENDE = { entfernt: 4003, unbekannt: 4004, voll: 4013, zuviel: 4029, verlassen: 4000 };
 
 const BEFEHLE = {
-  verlassen: (raum, id) => Raum.verlassen(raum, id),
-  entfernen: (raum, id, n) => Raum.entfernen(raum, id, n.spieler),
+  verlassen: (raum, id, n, jetzt) => Raum.verlassen(raum, id, jetzt),
+  entfernen: (raum, id, n, jetzt) => Raum.entfernen(raum, id, n.spieler, jetzt),
   einstellen: (raum, id, n) => Raum.einstellen(raum, id, n),
+  starten: (raum, id, n, jetzt) => Raum.starten(raum, id, jetzt),
+  aktion: (raum, id, n, jetzt) => Raum.aktion(raum, id, n, jetzt),
+  weiterspielen: (raum, id, n, jetzt) => Raum.weiterspielen(raum, id, jetzt),
+  nachkaufen: (raum, id, n, jetzt) => Raum.nachkaufen(raum, id, jetzt),
 };
 
 export class Lobby extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.takt = new Map();
+    this.test = env.TESTZEITEN ? JSON.parse(env.TESTZEITEN) : {};   // nur in den Tests gesetzt: kürzere Fristen
     // Lebenszeichen der offenen Seiten beantwortet Cloudflare selbst, ohne das Objekt zu wecken
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -47,7 +53,7 @@ export class Lobby extends DurableObject {
 
   async anlegen(code) {
     if (this.lade()) return false;
-    this.raum = Raum.neuerRaum(code, Date.now(), this.env.TESTZEITEN ? JSON.parse(this.env.TESTZEITEN) : {});
+    this.raum = Raum.neuerRaum(code, Date.now(), this.test);
     await this.sichere();
     return true;
   }
@@ -98,7 +104,7 @@ export class Lobby extends DurableObject {
       raum.lebenszeichen = jetzt;
       await this.sichere();
     } catch (fehler) {
-      if (fehler instanceof Raum.Regelfehler) return sende(ws, { typ: 'fehler', text: fehler.message });
+      if (fehler instanceof Regelfehler) return sende(ws, { typ: 'fehler', text: fehler.message });
       this.raum = null;   // halb geänderten Stand verwerfen, der gespeicherte gilt
       console.error('Fehler bei', nachricht.typ, fehler?.name);   // nie den Inhalt: Er könnte Karten enthalten
       sende(ws, { typ: 'fehler', text: 'Das hat nicht geklappt. Bitte noch einmal versuchen.' });
@@ -124,7 +130,7 @@ export class Lobby extends DurableObject {
     const jetzt = Date.now();
     let t = this.takt.get(ws);
     if (!t || jetzt - t.ab > BREMSE.ms) this.takt.set(ws, t = { ab: jetzt, n: 0 });
-    return ++t.n > BREMSE.anzahl;
+    return ++t.n > (this.test.nachrichten ?? BREMSE.anzahl);
   }
 
   /* ---------- Wecker ---------- */

@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Raum from '../src/raum.js';
+import { Regelfehler } from '../src/regelfehler.js';
 import { Client, pause, starteServer } from './hilfe.js';
 
 const T = 1_800_000_000_000;
@@ -31,7 +32,7 @@ test('Tisch: höchstens 8, frei gewordene Plätze werden wieder besetzt', () => 
   const r = Raum.neuerRaum('ABCDEF', T);
   for (let i = 0; i < 8; i++) Raum.beitreten(r, { name: `S${i}` }, T);
   assert.throws(() => Raum.beitreten(r, { name: 'Neun' }, T), /voll/);
-  Raum.verlassen(r, 3);
+  Raum.verlassen(r, 3, T);
   assert.equal(Raum.beitreten(r, { name: 'Neun' }, T).platz, 2);
 });
 
@@ -45,7 +46,7 @@ test('Host: rückt beim Verlassen sofort nach, bei Abbruch erst nach 2 Minuten',
   assert.equal(r.host, a.id);
   Raum.erledige(r, T + 120_000);
   assert.equal(r.host, c.id, 'B ist nicht verbunden, also C');
-  Raum.verlassen(r, c.id);
+  Raum.verlassen(r, c.id, T);
   assert.equal(r.host, a.id);
 });
 
@@ -54,7 +55,7 @@ test('Einstellungen: nur der Host, nur sinnvolle Werte', () => {
   const gut = { startchips: 500, klein: 1, gross: 2 };
   assert.throws(() => Raum.einstellen(r, b.id, gut), /Host/);
   for (const x of [{ klein: 0 }, { klein: 3 }, { gross: 251 }, { startchips: 2e6 }, { klein: 1.5 }, { klein: '1' }, { startchips: null }, { gross: undefined }, { startchips: Infinity }])
-    assert.throws(() => Raum.einstellen(r, a.id, { ...gut, ...x }), Raum.Regelfehler, JSON.stringify(x));
+    assert.throws(() => Raum.einstellen(r, a.id, { ...gut, ...x }), Regelfehler, JSON.stringify(x));
   Raum.einstellen(r, a.id, gut);
   assert.deepEqual(r.spieler.map((s) => s.chips), [500, 500]);
   assert.throws(() => Raum.entfernen(r, b.id, a.id), /Host/);
