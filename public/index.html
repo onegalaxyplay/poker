@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="author" content="Samuel Rodrigues">
+<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a17" media="(prefers-color-scheme: dark)">
+<title>Poker</title>
+<meta name="description" content="Texas Hold'em mit Freunden: Lobby erstellen, Link teilen, spielen. Nur Spielchips, ohne Konto, ohne Tracking.">
+<link rel="canonical" href="https://poker.samuel.tools/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="de_DE">
+<meta property="og:url" content="https://poker.samuel.tools/">
+<meta property="og:title" content="Poker mit Freunden">
+<meta property="og:description" content="Texas Hold'em im Browser: Lobby erstellen, Link teilen, spielen. Nur Spielchips, ohne Konto, ohne Tracking.">
+<meta property="og:image" content="https://poker.samuel.tools/vorschau.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Poker, verbunden mit den vier Farben Pik, Herz, Karo und Kreuz">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+
+<!-- Die vier Farben, überall per <use> verwendet -->
+<svg class="vorrat" aria-hidden="true">
+  <symbol id="pik" viewBox="0 0 24 24"><path d="M12 2C9.5 6 3 9.6 3 14.4 3 17.3 5.2 19 7.4 19c1.4 0 2.7-.6 3.5-1.7-.2 1.9-.9 3.4-2.2 4.7h6.6c-1.3-1.3-2-2.8-2.2-4.7.8 1.1 2.1 1.7 3.5 1.7 2.2 0 4.4-1.7 4.4-4.6C21 9.6 14.5 6 12 2Z"/></symbol>
+  <symbol id="herz" viewBox="0 0 24 24"><path d="M12 21.5C9 17.9 2.5 14 2.5 8.4 2.5 5.3 4.8 3 7.6 3 9.5 3 11.1 4 12 5.6 12.9 4 14.5 3 16.4 3c2.8 0 5.1 2.3 5.1 5.4C21.5 14 15 17.9 12 21.5Z"/></symbol>
+  <symbol id="karo" viewBox="0 0 24 24"><path d="M12 1.8C14 5.7 16.9 9.2 20 12c-3.1 2.8-6 6.3-8 10.2C10 18.3 7.1 14.8 4 12 7.1 9.2 10 5.7 12 1.8Z"/></symbol>
+  <symbol id="kreuz" viewBox="0 0 24 24"><path d="M12 2a4.6 4.6 0 0 0-3.7 7.3A4.7 4.7 0 1 0 6.9 18.5c1.6 0 3-.8 3.9-2-.2 2.2-.8 3.9-2.1 5.5h6.6c-1.3-1.6-1.9-3.3-2.1-5.5.9 1.2 2.3 2 3.9 2a4.7 4.7 0 1 0-1.4-9.2A4.6 4.6 0 0 0 12 2Z"/></symbol>
+</svg>
+
+<noscript><p class="ohne-js">Poker braucht JavaScript. Bitte schalte es für diese Seite ein.</p></noscript>
+
+<div id="meldung" class="meldung" role="status" hidden></div>
+
+<!-- ===== Start ===== -->
+<main id="ansicht-start" class="seite" hidden>
+  <header class="kopfnetz">
+    <svg class="faeden" viewBox="0 0 360 190" aria-hidden="true">
+      <g class="faden"><line x1="180" y1="100" x2="48" y2="34"/><line x1="180" y1="100" x2="312" y2="30"/><line x1="180" y1="100" x2="60" y2="162"/><line x1="180" y1="100" x2="304" y2="160"/></g>
+      <g class="farbknoten" data-farbe="pik"><circle cx="48" cy="34" r="21"/><use href="#pik" x="37" y="23" width="22" height="22"/></g>
+      <g class="farbknoten" data-farbe="herz"><circle cx="312" cy="30" r="21"/><use href="#herz" x="301" y="19" width="22" height="22"/></g>
+      <g class="farbknoten" data-farbe="karo"><circle cx="60" cy="162" r="21"/><use href="#karo" x="49" y="151" width="22" height="22"/></g>
+      <g class="farbknoten" data-farbe="kreuz"><circle cx="304" cy="160" r="21"/><use href="#kreuz" x="293" y="149" width="22" height="22"/></g>
+    </svg>
+    <div class="mitte"><h1>Poker</h1><p>Texas Hold'em mit Freunden</p></div>
+  </header>
+
+  <form id="start-form" class="kasten felder" novalidate>
+    <p id="einladung" class="einladung" hidden>Du bist eingeladen in die Lobby <strong id="einladung-code"></strong></p>
+    <div class="feld">
+      <label for="name">Dein Spitzname</label>
+      <input id="name" type="text" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go">
+    </div>
+    <button type="submit" class="knopf haupt" id="start-haupt">Lobby erstellen</button>
+    <div id="mit-code" class="feld">
+      <label for="code">Oder mit einem Code beitreten</label>
+      <div class="codezeile">
+        <input id="code" type="text" maxlength="12" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="6 Zeichen" enterkeyhint="go">
+        <button type="submit" class="knopf" id="start-beitreten">Beitreten</button>
+      </div>
+    </div>
+    <button type="button" class="knopf leise" id="start-eigene" hidden>Lieber eine eigene Lobby erstellen</button>
+  </form>
+
+  <p class="klein">Nur Spielchips, kein Geld, kein Konto, kein Tracking. Gespeichert werden nur Spitzname, Sitz-Token und Spielstand, gehostet bei Cloudflare in der EU. Sind alle weg, wird die Lobby nach 2 Stunden gelöscht.</p>
+</main>
+
+<!-- ===== Lobby ===== -->
+<main id="ansicht-lobby" class="seite" hidden>
+  <section class="kasten codekasten" aria-labelledby="t-code">
+    <h1 id="t-code" class="rubrik">Lobby-Code</h1>
+    <p id="lobby-code" class="grosscode"></p>
+    <button type="button" class="knopf haupt" id="teilen">Link teilen</button>
+  </section>
+
+  <section class="kasten" aria-labelledby="t-leute">
+    <h2 id="t-leute">Am Tisch <small id="leute-zahl"></small></h2>
+    <ul id="leute" class="leute"></ul>
+  </section>
+
+  <div class="felder">
+    <button type="button" class="knopf haupt" id="starten" hidden>Spiel starten</button>
+    <p id="starten-text" class="klein mittig" role="status" hidden></p>
+  </div>
+
+  <section class="kasten" aria-labelledby="t-einstellungen">
+    <div class="zeile">
+      <div><h2 id="t-einstellungen">Einstellungen</h2><p id="einstellungen-text" class="klein"></p></div>
+      <button type="button" class="knopf leise" id="e-auf" aria-controls="einstellungen" aria-expanded="false">Ändern</button>
+    </div>
+    <form id="einstellungen" class="felder" novalidate hidden>
+      <div class="feld"><label for="e-chips">Startchips</label><input id="e-chips" type="text" inputmode="numeric" autocomplete="off"></div>
+      <div class="zwei">
+        <div class="feld"><label for="e-klein">Small Blind</label><input id="e-klein" type="text" inputmode="numeric" autocomplete="off"></div>
+        <div class="feld"><label for="e-gross">Big Blind</label><input id="e-gross" type="text" inputmode="numeric" autocomplete="off"></div>
+      </div>
+      <button type="submit" class="knopf">Übernehmen</button>
+      <p class="klein" id="e-hinweis" hidden>Neue Blinds gelten ab der nächsten Runde, neue Startchips für alle, die dazukommen oder nachkaufen.</p>
+    </form>
+  </section>
+
+  <button type="button" class="knopf leise" id="verlassen">Lobby verlassen</button>
+</main>
+
+<dialog id="d-frage" aria-labelledby="t-frage">
+  <h2 id="t-frage" tabindex="-1" autofocus></h2>
+  <p id="frage-text"></p>
+  <div class="zwei"><button type="button" class="knopf" id="frage-nein">Abbrechen</button><button type="button" class="knopf gefahr" id="frage-ja"></button></div>
+</dialog>
+
+<footer class="fusszeile">© 2026 Samuel Rodrigues · <a href="https://samuel.tools/">samuel.tools</a></footer>
+
+<script src="script.js?v=1"></script>
+</body>
+</html>
