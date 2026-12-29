@@ -9,7 +9,7 @@ export const BOTS = [
   { name: 'Linus', mut: .45 }, { name: 'Margaret', mut: .2 }, { name: 'Tim', mut: .65 }, { name: 'Radia', mut: .4 }, { name: 'Edsger', mut: .75 },
 ];
 
-const BEWERTUNGEN = 2400;   // Hände je Zug: genau genug, und die Rechenzeit bleibt bei wenigen Millisekunden
+const BEWERTUNGEN = 800;   // Hände je Zug: genau genug, und auf Cloudflare bleibt ein Zug unter 10 ms Rechenzeit (Grenze für Workers im Free-Plan)
 
 // Welchen Anteil am Pot die Hand im Schnitt gewinnt: die unbekannten Karten immer wieder zufällig austeilen
 export function gewinnchance(karten, tisch, gegner, zufall = Math.random) {
