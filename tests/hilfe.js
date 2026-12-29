@@ -6,25 +6,29 @@ import { join } from 'node:path';
 
 export const pause = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
 
-export async function starteServer(zeiten = {}) {
+export async function starteServer(zeiten = {}, lokal = 'ja') {
   // Zufälliger Port: Die Testdateien laufen gleichzeitig, jede mit eigenem Server und eigenem Speicher
   const port = 20_000 + Math.floor(Math.random() * 25_000), ordner = mkdtempSync(join(tmpdir(), 'poker-'));
   const wurzel = join(import.meta.dirname, '..'), adresse = `http://localhost:${port}`;
   let prozess, ausgabe = '';
-  const an = async () => {
+  const an = async (versuch = 1) => {
+    const ab = ausgabe.length;
     prozess = spawn(process.execPath, [join(wurzel, 'node_modules/wrangler/bin/wrangler.js'), 'dev', '--port', String(port), '--persist-to', ordner,
-      '--var', 'EU:nein', '--var', `TESTZEITEN:${JSON.stringify(zeiten)}`], { cwd: wurzel, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', WRANGLER_HIDE_BANNER: 'true', WRANGLER_SEND_METRICS: 'false', WRANGLER_LOG_PATH: ordner } });
+      '--var', `LOKAL:${lokal}`, '--var', `TESTZEITEN:${JSON.stringify(zeiten)}`], { cwd: wurzel, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', WRANGLER_HIDE_BANNER: 'true', WRANGLER_SEND_METRICS: 'false', WRANGLER_LOG_PATH: ordner } });
     for (const strom of [prozess.stdout, prozess.stderr]) strom.on('data', (x) => { ausgabe += x; });
     for (let i = 0; i < 120; i++) {
-      if (await fetch(adresse).then((r) => r.ok, () => false)) return;
+      if (await fetch(`${adresse}/style.css`).then((r) => r.ok, () => false)) return;
+      // Gleichzeitig gestartete Server greifen sich manchmal denselben internen Port
+      if (ausgabe.includes('Address already in use', ab) && versuch < 6) { await aus(); await pause(200 * versuch); return an(versuch + 1); }
       await pause(250);
     }
     throw new Error(`Server startet nicht:\n${ausgabe}`);
   };
   const aus = async () => {
     const weg = new Promise((fertig) => prozess.once('exit', fertig));
+    const lebt = prozess.exitCode === null && prozess.signalCode === null;
     try { process.kill(-prozess.pid, 'SIGKILL'); } catch { /* schon weg */ }
-    await weg;
+    if (lebt) await weg;
   };
   await an();
   return {

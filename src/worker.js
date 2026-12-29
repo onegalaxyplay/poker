@@ -3,10 +3,17 @@ import { CODE_MUSTER, neuerCode } from './raum.js';
 
 export { Lobby };
 
-// Alles außer /api/ sind Dateien aus public/, die liefert Cloudflare ohne diesen Code aus.
+// Hier kommen nur die Startseite und /api/ an, alle anderen Dateien aus public/ liefert Cloudflare direkt aus.
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Nie unverschlüsselt: Sonst wären Karten und Sitz-Token unterwegs lesbar
+    if (url.protocol === 'http:' && env.LOKAL !== 'ja') {
+      url.protocol = 'https:';
+      return Response.redirect(url.href, 301);
+    }
+    if (url.pathname === '/') return env.ASSETS.fetch(request);
+
     const code = url.pathname.match(/^\/api\/lobby\/([^/]+)$/)?.[1];
     const anlegen = url.pathname === '/api/lobby';
     if (!anlegen && !code) return antwort(404, { fehler: 'Nicht gefunden.' });
@@ -35,7 +42,7 @@ export default {
 };
 
 // Lobbys laufen und speichern in der EU, nur der lokale Server kennt das nicht (siehe wrangler.jsonc)
-const lobby = (env, code) => (env.EU === 'nein' ? env.LOBBY : env.LOBBY.jurisdiction('eu')).getByName(code);
+const lobby = (env, code) => (env.LOKAL === 'ja' ? env.LOBBY : env.LOBBY.jurisdiction('eu')).getByName(code);
 
 // Nur die eigene Seite darf verbinden: Browser schicken den Origin immer mit, fremde Seiten können ihn nicht fälschen
 function eigeneSeite(request, url) {
