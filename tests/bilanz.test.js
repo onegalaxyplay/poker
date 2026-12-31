@@ -58,7 +58,7 @@ test('Neue Startchips vor dem Start sind kein Gewinn, danach zählen sie nur bei
   assert.deepEqual([stand(raum, 'S1'), stand(raum, 'S2')], [[0, 0], [0, 0]]);
   Raum.starten(raum, 1, uhr);
   const verlierer = bisPleite(raum);
-  Raum.einstellen(raum, raum.host, { startchips: 3000, klein: 5, gross: 10 });
+  Raum.einstellen(raum, raum.host, { startchips: 3000, klein: 5, gross: 10 }, uhr);
   Raum.nachkaufen(raum, verlierer.id, uhr);
   assert.equal(verlierer.chips, 3000);
   assert.deepEqual(stand(raum, verlierer.name), [-500, 1]);
@@ -79,7 +79,7 @@ test('Lange Abende mit Bots, Kommen und Gehen: Alle Bilanzen zusammen ergeben im
         assert.equal(summe(raum), 0);
         if (r) assert.equal(sicht(raum).groessterPot.betrag, groesster = Math.max(groesster, Poker.potGesamt(r)));
         for (const s of raum.spieler) if (!s.bot && !s.chips) Raum.nachkaufen(raum, s.id, uhr);
-        if (!w(12)) Raum.einstellen(raum, raum.host, { startchips: 40 + w(400), klein: 5, gross: 10 });
+        if (!w(12)) Raum.einstellen(raum, raum.host, { startchips: 40 + w(400), klein: 5, gross: 10 }, uhr);
       }
       for (const s of raum.spieler) if (s.aussetzen) Raum.weiterspielen(raum, s.id, uhr);
       if (!w(40) && raum.spieler.filter((s) => !s.bot).length > 1) Raum.verlassen(raum, raum.spieler[w(raum.spieler.length)].id, uhr);
@@ -98,11 +98,18 @@ test('Lobbys, die beim Umstieg schon laufen, zählen ab dann', () => {
   const raum = lobby(3);
   Raum.starten(raum, 1, uhr);
   mit(raum);
-  delete raum.gegangen; delete raum.groessterPot;
+  for (const x of ['gegangen', 'groessterPot', 'spielzeit', 'rundeSeit', 'sieger']) delete raum[x];
+  raum.einstellungen = { startchips: 1000, klein: 5, gross: 10 };
+  delete raum.zeiten.stufe; delete raum.zeiten.zeigen;
   for (const s of raum.spieler) { delete s.bekommen; delete s.kaeufe; }
   Raum.ergaenze(raum);
   assert.deepEqual(sicht(raum).spieler.map((s) => [s.bilanz, s.kaeufe]), [[0, 0], [0, 0], [0, 0]]);
   while (!raum.runde.ergebnis) mit(raum);
   assert.equal(summe(raum), 0);
   assert.equal(sicht(raum).groessterPot.betrag, 30);
+  assert.doesNotMatch(JSON.stringify(raum), /NaN/);
+  Raum.einstellen(raum, 1, { startchips: 1000, klein: 5, gross: 10, steigen: true }, uhr);
+  assert.equal(sicht(raum).blinds.naechste.rest, 600_000);
+  warte(raum);
+  assert.equal(raum.runde.gross, 10);
 });

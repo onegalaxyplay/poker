@@ -103,7 +103,7 @@ test('Pleite und Nachkaufen, All-in deckt Karte für Karte auf', () => {
   assert.ok(raum.runde.ergebnis.showdown);
   const pleite = raum.spieler.find((s) => s.chips === 0);
   if (!pleite) return;                                // selten: geteilter Pot
-  Raum.einstellen(raum, 1, { startchips: 300, klein: 10, gross: 20 });
+  Raum.einstellen(raum, 1, { startchips: 300, klein: 10, gross: 20 }, uhr);
   Raum.nachkaufen(raum, pleite.id, uhr);
   assert.equal(pleite.chips, 300);
   warte(raum);
@@ -125,6 +125,7 @@ test('Kein Spieler bekommt je fremde Karten, das Deck oder ein Token zu sehen', 
   for (let lauf = 0; lauf < 60; lauf++) {
     const raum = raumMit(2 + w(6), { startchips: 40 + w(400), klein: 5, gross: 10 });
     if (lauf % 2) for (let i = 1 + w(3); i > 0 && raum.spieler.length < 8; i--) Raum.botDazu(raum, 1, uhr);
+    if (lauf % 3 === 0) Raum.einstellen(raum, 1, { startchips: 300, klein: 5, gross: 10, steigen: true, turnier: true }, uhr);
     Raum.starten(raum, 1, uhr);
     for (let i = 0; i < 250; i++) {
       // Der Stand muss auch das Speichern überstehen
@@ -137,17 +138,17 @@ test('Kein Spieler bekommt je fremde Karten, das Deck oder ein Token zu sehen', 
         if (!r) continue;
         const aufgedeckt = r.offen || r.ergebnis?.showdown;
         const verboten = new Set(r.deck);
-        for (const s of r.spieler) if (s.id !== id && (!aufgedeckt || s.raus)) s.karten.forEach((k) => verboten.add(k));
+        for (const s of r.spieler) if (s.id !== id && !s.gezeigt && (!aufgedeckt || s.raus)) s.karten.forEach((k) => verboten.add(k));
         const da = kartenIn(sicht);
         for (const k of da) assert.ok(!verboten.has(k), `Spieler ${id} sieht ${k}`);
-        for (const s of sicht.spieler) if (s.id !== id && !(aufgedeckt && !s.hand?.raus)) assert.ok(!s.hand?.worte && !s.hand?.karten, 'Hand in Worten verraten');
+        for (const s of sicht.spieler) if (s.id !== id && !s.hand?.gezeigt && !(aufgedeckt && !s.hand?.raus)) assert.ok(!s.hand?.worte && !s.hand?.karten, 'Hand in Worten verraten');
         const eigene = r.spieler.find((s) => s.id === id && !s.weg)?.karten ?? [];
         assert.ok(eigene.every((k) => da.includes(k)), 'eigene Karten fehlen');
         gesehen += da.length; if (aufgedeckt) offen++;
       }
       if (!w(60) && raum.spieler.length > 2) Raum.verlassen(raum, raum.spieler[w(raum.spieler.length)].id, uhr);
       if (!w(40) && raum.spieler.length < 8) Raum.beitreten(raum, { name: 'Neu' }, uhr);
-      for (const s of raum.spieler) { if (s.aussetzen && !w(3)) Raum.weiterspielen(raum, s.id, uhr); if (!s.chips && raum.runde?.ergebnis) Raum.nachkaufen(raum, s.id, uhr); }
+      for (const s of raum.spieler) { if (s.aussetzen && !w(3)) Raum.weiterspielen(raum, s.id, uhr); if (!s.chips && raum.runde?.ergebnis && !raum.einstellungen.turnier) Raum.nachkaufen(raum, s.id, uhr); if (!w(8)) Raum.zeigen(raum, s.id, uhr); }
       const lebt = raum.frist?.art === 'zug';
       if (lebt && w(30)) {
         const m = Raum.sichtFuer(raum, dran(raum), uhr).runde.moeglich;

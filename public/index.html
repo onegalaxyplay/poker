@@ -74,6 +74,12 @@
 
 <!-- ===== Lobby ===== -->
 <main id="ansicht-lobby" class="seite" hidden>
+  <section class="kasten sieger mittig" id="sieger" role="status" hidden>
+    <p class="rubrik">Das Turnier ist vorbei</p>
+    <h2 id="sieger-text"></h2>
+    <p class="klein" id="sieger-dazu" hidden>Von euch hat niemand mehr Chips, unter den Bots liegt dieser vorn.</p>
+  </section>
+
   <section class="kasten codekasten" aria-labelledby="t-code">
     <h1 id="t-code" class="rubrik">Lobby-Code</h1>
     <p id="lobby-code" class="grosscode"></p>
@@ -112,6 +118,10 @@
         <div class="feld"><label for="e-klein">Small Blind</label><input id="e-klein" type="text" inputmode="numeric" autocomplete="off"></div>
         <div class="feld"><label for="e-gross">Big Blind</label><input id="e-gross" type="text" inputmode="numeric" autocomplete="off"></div>
       </div>
+      <div>
+        <label class="haken"><input id="e-steigen" type="checkbox"><span>Blinds steigen alle 10 Minuten</span></label>
+        <label class="haken"><input id="e-turnier" type="checkbox"><span>Turnier <small>Ohne Nachkaufen. Wer am Ende alle Chips hat, gewinnt.</small></span></label>
+      </div>
       <button type="submit" class="knopf">Übernehmen</button>
       <p class="klein" id="e-hinweis" hidden>Neue Blinds gelten ab der nächsten Runde, neue Startchips für alle, die dazukommen oder nachkaufen.</p>
     </form>
@@ -123,7 +133,8 @@
 <!-- ===== Tisch ===== -->
 <main id="ansicht-tisch" class="seite" hidden>
   <header class="tischkopf">
-    <h1 class="klein" id="runde-text"></h1>
+    <h1 class="klein"><span id="runde-text"></span> <span id="blind-uhr" hidden></span></h1>
+    <button type="button" class="knopf leise rund" id="haende-auf" aria-label="Welche Hand schlägt welche?" title="Welche Hand schlägt welche?">?</button>
     <button type="button" class="knopf leise" id="zur-lobby">Lobby</button>
   </header>
 
@@ -148,7 +159,9 @@
         <p id="hand-worte" class="worte"></p>
         <p class="klein stapel"><span id="hand-chips"></span><span id="hand-rolle"></span><span id="hand-einsatz" class="einsatz" hidden></span></p>
       </div>
+      <button type="button" class="knopf leise rund" id="reaktion-auf" aria-label="Reaktion schicken" title="Reaktion schicken" aria-expanded="false" aria-controls="reaktionen">🙂</button>
     </div>
+    <div id="reaktionen" class="reaktionen" role="group" aria-label="Reaktion schicken" hidden></div>
 
     <div id="zug" class="drei">
       <button type="button" class="knopf" id="z-fold">Fold</button>
@@ -173,7 +186,15 @@
 
     <div id="pause" class="pause" hidden><p id="pause-text"></p><button type="button" class="knopf haupt" id="pause-knopf" hidden></button></div>
   </section>
+  <div id="rufe" class="rufe" aria-live="polite"></div>
 </main>
+
+<dialog id="d-haende" aria-labelledby="t-haende">
+  <div class="zeile"><h2 id="t-haende" tabindex="-1" autofocus>Welche Hand gewinnt?</h2><button type="button" class="knopf leise" id="haende-zu">Schließen</button></div>
+  <p class="klein">Von oben nach unten, die besten fünf aus deinen und den Tischkarten zählen.</p>
+  <ol id="haende" class="haende"></ol>
+  <p class="klein">Haben zwei die gleiche Hand, zählen die höheren Karten. Sind auch die gleich, wird geteilt. Keine Farbe ist mehr wert als eine andere.</p>
+</dialog>
 
 <dialog id="d-frage" aria-labelledby="t-frage">
   <h2 id="t-frage" tabindex="-1" autofocus></h2>

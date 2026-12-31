@@ -50,3 +50,26 @@ test('Ein Mensch gegen drei Bots: Sie spielen über den Wecker, auch nach einem 
   assert.ok(nummer < 12, `ohne Anna weitergespielt bis Runde ${nummer}`);
   assert.doesNotMatch(server.protokoll(), /Fehler im Zug/);
 });
+
+test('Turnier am echten Server: endet von selbst mit einem Sieger, danach geht ein neues', async () => {
+  const { code } = await server.neueLobby();
+  const anna = await new Client(server, code, { name: 'Anna' }).da();
+  for (let i = 0; i < 3; i++) anna.sende({ typ: 'bot' });
+  anna.sende({ typ: 'einstellen', startchips: 60, klein: 5, gross: 10, steigen: true, turnier: true });
+  await anna.bis((c) => c.stand.einstellungen.turnier && c.stand.spieler.length === 4, 'Turnier eingestellt');
+  for (let n = 0; n < 2; n++) {
+    anna.sende({ typ: 'starten' });
+    await anna.bis((c) => c.stand.laeuft, 'Start');
+    assert.equal(anna.stand.sieger, null);
+    while (await anna.bis((c) => runde(c)?.moeglich || !c.stand.laeuft, 'Zug oder Ende', 20_000) && anna.stand.laeuft) {
+      const { zug: alt, moeglich } = runde(anna);
+      anna.sende({ typ: 'aktion', art: moeglich.max ? 'raise' : moeglich.check ? 'check' : 'call', betrag: moeglich.max ?? undefined, zug: alt });
+      await anna.bis((c) => runde(c)?.zug !== alt, 'neuer Stand');
+    }
+    const { sieger, spieler, gegangen } = anna.stand;
+    assert.ok(spieler.some((s) => s.id === sieger.id && s.name === sieger.name));
+    assert.equal(spieler.reduce((m, s) => m + s.chips, 0), 240);
+    assert.equal([...spieler, ...gegangen].reduce((m, s) => m + s.bilanz, 0), 0);
+  }
+  assert.doesNotMatch(server.protokoll(), /Fehler/);
+});

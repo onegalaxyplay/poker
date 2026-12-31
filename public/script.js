@@ -123,7 +123,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) Leit
 addEventListener('online', () => Leitung.aufgewacht());
 addEventListener('pageshow', (e) => { if (e.persisted) Leitung.aufgewacht(); });
 
-let stand = null, fristEnde = null;   // Der Server schickt die Restzeit, gezählt wird hier
+let stand = null, fristEnde = null, standSeit = 0;   // Der Server schickt die Restzeit, gezählt wird hier
+
+let letzteRunde = null;   // { nummer, gross }
+function sageBlinds({ runde, blinds: { klein, gross }, einstellungen: { steigen } }) {
+  if (!runde || runde.nummer === letzteRunde?.nummer) return;
+  if (steigen && runde.nummer === letzteRunde?.nummer + 1 && gross > letzteRunde.gross) melde(`Die Blinds steigen auf ${zahl(klein)}/${zahl(gross)}.`);
+  letzteRunde = { nummer: runde.nummer, gross };
+}
 
 function empfange(n) {
   if (n.typ === 'sitz') {
@@ -132,8 +139,12 @@ function empfange(n) {
     melde('');
   } else if (n.typ === 'stand') {
     stand = n;
-    fristEnde = n.frist && performance.now() + n.frist.rest;
+    standSeit = performance.now();
+    fristEnde = n.frist && standSeit + n.frist.rest;
     zeichne();
+    sageBlinds(n);
+  } else if (n.typ === 'reaktion') {
+    if (stand) zeigeRuf(n.von, n.welche);
   } else if (n.typ === 'fehler') {
     melde(n.text);
     if (!stand) zurueckZumStart(n.text, false);   // Beitritt abgelehnt, etwa weil der Tisch voll ist
@@ -153,6 +164,7 @@ const nenne = (id) => stand.spieler.find((s) => s.id === id)?.name ?? '';
 
 let lobbyOffen = false;   // während des Spiels kurz zurück in die Lobby, etwa um den Link zu teilen
 function zeichne() {
+  if (!stand.laeuft) lobbyOffen = false;   // nach einem Turnier sind alle in der Lobby, zum nächsten geht es gemeinsam an den Tisch
   zeichneLobby();
   if (stand.laeuft) zeichneTisch();
   zeige(stand.laeuft && !lobbyOffen ? 'tisch' : 'lobby');
@@ -170,7 +182,7 @@ const CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 const alsCode = (text) => (text.includes('#') ? text.split('#').pop() : text).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 function zeigeStart(code = '') {
-  stand = null;
+  stand = letzteRunde = null;
   lobbyOffen = false;
   const eingeladen = CODE.test(code);
   document.title = 'Poker';
@@ -243,7 +255,10 @@ $('start-eigene').onclick = erstelle;
 /* ---------- Lobby ---------- */
 
 function zeichneLobby() {
-  const host = stand.host === stand.ich, { startchips, klein, gross } = stand.einstellungen;
+  const host = stand.host === stand.ich, { startchips, klein, gross, steigen, turnier } = stand.einstellungen, { sieger } = stand;
+  $('sieger').hidden = !sieger;
+  $('sieger-dazu').hidden = !sieger?.vorzeitig;
+  setzeText('sieger-text', !sieger ? '' : sieger.id === stand.ich ? 'Du gewinnst!' : `${sieger.name} gewinnt!`);
   $('lobby-code').textContent = stand.code;
   $('leute-zahl').textContent = `${stand.spieler.length} von 8`;
   $('leute').replaceChildren(...stand.spieler.map((s) => el('li', {},
@@ -268,11 +283,11 @@ function zeichneLobby() {
 
   zeichneBilanz();
 
-  $('einstellungen-text').textContent = `${zahl(startchips)} Startchips, Blinds ${zahl(klein)}/${zahl(gross)}`;
+  $('einstellungen-text').textContent = [turnier && 'Turnier', `${zahl(startchips)} Startchips`, `Blinds ${zahl(klein)}/${zahl(gross)}${steigen ? ', alle 10 Minuten höher' : ''}`].filter(Boolean).join(' · ');
   $('e-auf').hidden = !host;
   if (!host) klappeEinstellungen(false);
   // Felder nur überschreiben, wenn sich beim Server etwas geändert hat, nicht mitten im Tippen
-  const neu = [startchips, klein, gross].join();
+  const neu = [startchips, klein, gross, steigen, turnier].join();
   if ($('einstellungen').dataset.stand !== neu) {
     $('einstellungen').dataset.stand = neu;
     fuelleEinstellungen();
@@ -283,6 +298,7 @@ function zeichneLobby() {
   $('zum-tisch').textContent = stand.runde?.moeglich ? 'Zum Tisch, du bist dran' : 'Zum Tisch';
   $('starten').hidden = !host || stand.laeuft;
   $('starten').disabled = stand.spieler.length < 2;
+  $('starten').textContent = !turnier ? 'Spiel starten' : sieger ? 'Neues Turnier starten' : 'Turnier starten';
   const hinweis = stand.laeuft ? '' : host
     ? (stand.spieler.length < 2 ? 'Teile den Link oder füge einen Bot hinzu.' : '')
     : `Warte auf ${nenne(stand.host)}: Der Host startet das Spiel.`;
@@ -307,8 +323,9 @@ function zeichneBilanz() {
 }
 
 function fuelleEinstellungen() {
-  const { startchips, klein, gross } = stand.einstellungen;
+  const { startchips, klein, gross, steigen, turnier } = stand.einstellungen;
   [$('e-chips').value, $('e-klein').value, $('e-gross').value] = [startchips, klein, gross];
+  [$('e-steigen').checked, $('e-turnier').checked] = [steigen, turnier];
 }
 function klappeEinstellungen(auf) {
   $('einstellungen').hidden = !auf;
@@ -328,8 +345,13 @@ $('teilen').onclick = async () => {
 $('einstellungen').onsubmit = (e) => {
   e.preventDefault();
   const [startchips, klein, gross] = ['e-chips', 'e-klein', 'e-gross'].map((id) => { const t = $(id).value.replace(/[.\s]/g, ''); return /^\d{1,9}$/.test(t) ? Number(t) : null; });
-  Leitung.sende({ typ: 'einstellen', startchips, klein, gross });
+  Leitung.sende({ typ: 'einstellen', startchips, klein, gross, steigen: $('e-steigen').checked, turnier: $('e-turnier').checked });
   document.activeElement?.blur();
+};
+// Häkchen gelten sofort. Ohne steigende Blinds dauert ein Turnier ewig, also gleich mit ankreuzen.
+$('e-steigen').onchange = $('e-turnier').onchange = (e) => {
+  if (e.target.id === 'e-turnier' && e.target.checked) $('e-steigen').checked = true;
+  $('einstellungen').requestSubmit();
 };
 $('bot-dazu').onclick = () => Leitung.sende({ typ: 'bot' });
 $('starten').onclick = () => Leitung.sende({ typ: 'starten' });
@@ -370,7 +392,7 @@ function lage(s) {
   if (h?.allin) return 'All-in';
   if (!s.verbunden) return 'offline';
   if (s.aussetzen) return 'setzt aus';
-  if (!h) return s.chips ? 'wartet' : 'ohne Chips';
+  if (!h) return s.chips ? 'wartet' : stand.einstellungen.turnier ? 'raus' : 'ohne Chips';
   return '';
 }
 
@@ -391,7 +413,7 @@ function platz(s, ort, siegerkarten) {
 let gelegt = 0, gelegtIn = 0;   // nur neu dazugekommene Tischkarten werden animiert
 
 function zeichneTisch() {
-  const r = stand.runde, selbst = ich(), ergebnis = r?.ergebnis, { klein, gross } = stand.einstellungen;
+  const r = stand.runde, selbst = ich(), ergebnis = r?.ergebnis, { klein, gross } = stand.blinds;
   setzeText('runde-text', `${r ? `Runde ${r.nummer} · ` : ''}Blinds ${zahl(klein)}/${zahl(gross)}`);
   const siegerkarten = new Set(ergebnis?.gewinne.flatMap((g) => g.karten));
 
@@ -415,10 +437,17 @@ function zeichneTisch() {
   tickt();
 }
 
+function gezeigt({ id }) {
+  const h = stand.spieler.find((s) => s.id === id)?.hand;
+  return h?.gezeigt ? ` und ${id === stand.ich ? 'zeigst' : 'zeigt'}: ${h.worte}` : '';
+}
+
 function ansage() {
   const r = stand.runde;
+  const weg = stand.spieler.filter((s) => !s.bot && s.aussetzen && s.chips).map((s) => s.name);
+  if (!r && !stand.frist && stand.einstellungen.turnier && weg.length) return `Pause: Es fehlt ${weg.join(' und ')}.`;
   if (!r) return stand.frist ? 'Gleich geht es weiter.' : stand.spieler.some((s) => s.bot) ? 'Pause: Die Bots warten auf euch.' : 'Pause: Es braucht zwei Spieler mit Chips.';
-  if (r.ergebnis) return r.ergebnis.gewinne.map((g) => `${g.id === stand.ich ? 'Du gewinnst' : `${g.name} gewinnt`} ${zahl(g.betrag)}${g.hand ? `: ${g.hand}` : ''}`).join('\n');
+  if (r.ergebnis) return r.ergebnis.gewinne.map((g) => `${g.id === stand.ich ? 'Du gewinnst' : `${g.name} gewinnt`} ${zahl(g.betrag)}${g.hand ? `: ${g.hand}` : gezeigt(g)}`).join('\n');
   if (stand.frist?.art === 'aufdecken') return 'Alle Hände liegen offen.';
   if (r.moeglich) return r.moeglich.call ? `Du bist dran, ${zahl(r.moeglich.call)} zum Mitgehen` : 'Du bist dran';
   return `${nenne(r.dran)} ${stand.frist?.art === 'bot' ? 'überlegt' : 'ist dran'}`;
@@ -440,6 +469,7 @@ function zeichneHand(s, siegerkarten) {
 
   // Unten steht immer genau eins von drei: Knöpfe, Raise-Feld oder ein Hinweis
   const pause = pausentext(s);
+  pauseZaehlt = Boolean(pause?.zeit);
   if (!m || raiseZug !== r.zug) raiseZug = null;
   $('pause').hidden = !pause;
   $('zug').hidden = Boolean(pause) || raiseZug !== null;
@@ -460,10 +490,16 @@ function zeichneHand(s, siegerkarten) {
   $('z-mit').classList.toggle('haupt', Boolean(m));
 }
 
+let pauseZaehlt = false;   // statt des Textes steht da, wann die nächste Runde beginnt
+
 function pausentext(s) {
-  const r = stand.runde, h = s.hand, laeuft = r && !r.ergebnis;
+  const r = stand.runde, h = s.hand, laeuft = r && !r.ergebnis, { turnier } = stand.einstellungen;
+  const mitChips = stand.spieler.filter((x) => x.chips), entschieden = turnier && !laeuft && (mitChips.length < 2 || mitChips.every((x) => x.bot));
   if (r?.moeglich) return null;
   if (s.aussetzen) return { text: 'Zugzeit um, du setzt aus.', knopf: 'Weiterspielen', tun: () => Leitung.sende({ typ: 'weiterspielen' }) };
+  if (r?.ergebnis && !r.ergebnis.showdown && gewinnVon(s.id) && !h.gezeigt) return { text: 'Gleich geht es weiter', zeit: !entschieden, knopf: 'Karten zeigen', tun: () => Leitung.sende({ typ: 'zeigen' }) };
+  if (entschieden) return { text: 'Das Turnier ist entschieden.' };
+  if (turnier && !s.chips && !(laeuft && h)) return { text: 'Du schaust jetzt zu. Beim nächsten Turnier spielst du mit.' };
   if (!s.chips && !(laeuft && h)) return { text: 'Deine Chips sind alle.', knopf: `Neue Chips: ${zahl(stand.einstellungen.startchips)}`, tun: () => Leitung.sende({ typ: 'nachkaufen' }) };
   if (!laeuft) return { text: stand.frist ? 'Gleich geht es weiter' : 'Warte auf Mitspieler.', zeit: Boolean(stand.frist) };
   if (!h) return { text: 'Du bist ab der nächsten Runde dabei.' };
@@ -511,7 +547,7 @@ function setzeRaise(wert, quelle) {
 const grenze = (wert) => { const { min, max } = stand.runde.moeglich; return Math.max(min, Math.min(max, wert)); };
 
 $('r-regler').oninput = (e) => {
-  const { min, max } = stand.runde.moeglich, t = e.target.value / 200, schritt = stand.einstellungen.klein;
+  const { min, max } = stand.runde.moeglich, t = e.target.value / 200, schritt = stand.blinds.klein;
   setzeRaise(t === 0 ? min : t === 1 ? max : grenze(Math.round((min + (max - min) * t * t) / schritt) * schritt), 'regler');
 };
 $('r-zahl').oninput = (e) => { const t = e.target.value.replace(/[.\s]/g, ''); setzeRaise(/^\d{1,9}$/.test(t) ? Number(t) : NaN, 'zahl'); };
@@ -525,6 +561,60 @@ $('schnell').onclick = (e) => {
 };
 $('raise').onsubmit = (e) => { e.preventDefault(); if (!$('r-los').disabled) ziehe('raise', raiseAuf); };
 
+/* ---------- Reaktionen ---------- */
+
+const REAKTIONEN = [['👏', 'Applaus'], ['😂', 'Lachen'], ['😱', 'Schreck'], ['😭', 'Weinen'], ['🤔', 'Grübeln'], ['🔥', 'Feuer']];
+
+function klappeReaktionen(auf) {
+  $('reaktionen').hidden = !auf;
+  $('reaktion-auf').setAttribute('aria-expanded', String(auf));
+}
+$('reaktionen').append(...REAKTIONEN.map(([zeichen, wort], welche) => el('button', {
+  type: 'button', class: 'knopf leise', 'aria-label': wort, title: wort,
+  onclick: () => {
+    Leitung.sende({ typ: 'reaktion', welche });
+    klappeReaktionen(false);
+    $('reaktion-auf').focus({ preventScroll: true });
+    $('reaktion-auf').disabled = true;   // der Server nimmt eine je Sekunde an
+    setTimeout(() => { $('reaktion-auf').disabled = false; }, 1100);
+  },
+}, zeichen)));
+$('reaktion-auf').onclick = () => klappeReaktionen($('reaktionen').hidden);
+
+// Schwebt über dem Platz und liegt in einer eigenen Ebene: Der Tisch wird bei jedem Zug neu gezeichnet
+function zeigeRuf(von, welche) {
+  const selbst = von === stand.ich, e = selbst ? $('hand') : document.querySelector(`.platz[data-id="${Number(von)}"]`);
+  if (!REAKTIONEN[welche] || !e || !stand.laeuft || lobbyOffen) return;
+  const b = e.getBoundingClientRect();
+  const ruf = el('span', { class: 'ruf' }, el('span', { class: 'nur-vorlesen' }, `${nenne(von)}: `), REAKTIONEN[welche][0]);
+  ruf.style.left = `${selbst ? b.right - 34 : b.left + b.width / 2}px`;
+  ruf.style.top = `${b.top}px`;
+  $('rufe').append(ruf);
+  setTimeout(() => ruf.remove(), 2600);
+}
+
+/* ---------- Spickzettel ---------- */
+
+// Name wie vom Server, fünf Beispielkarten, davon so viele, wie die Hand ausmachen
+const HAENDE = [
+  ['Royal Flush', 'As Ks Qs Js Ts', 5], ['Straight Flush', '9h 8h 7h 6h 5h', 5], ['Vierling', 'Qs Qh Qd Qc 4s', 4], ['Full House', 'Ks Kh Kd 8c 8s', 5],
+  ['Flush', 'Ad Jd 8d 6d 3d', 5], ['Straße', '9c 8h 7s 6d 5c', 5], ['Drilling', '7s 7h 7d Kc 2s', 3], ['Zwei Paare', 'Js Jh 4d 4c As', 4],
+  ['Ein Paar', 'As Ah Td 6c 3s', 2], ['Hohe Karte', 'Ac Jd 8s 5h 2c', 1],
+];
+$('haende-auf').onclick = () => {
+  const h = ich()?.hand, meine = h && !h.raus ? h.worte : null;
+  $('haende').replaceChildren(...HAENDE.map(([name, karten, zaehlt]) => {
+    const jetzt = Boolean(meine?.startsWith(name));
+    return el('li', { class: jetzt && 'jetzt' },
+      el('p', {}, el('b', {}, name), jetzt && el('span', { class: 'klein' }, 'hast du gerade')),
+      el('ul', { class: 'offen', 'aria-hidden': 'true' }, ...karten.split(' ').map((k, i) => karte(k, `mini${i < zaehlt ? '' : ' weg'}`))));
+  }));
+  $('d-haende').showModal();
+  $('d-haende').scrollTop = 0;
+};
+$('haende-zu').onclick = () => $('d-haende').close();
+$('d-haende').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };   // daneben getippt
+
 /* ---------- Uhr und Fäden ---------- */
 
 function tickt() {
@@ -534,7 +624,13 @@ function tickt() {
   $('uhr').hidden = !dran;
   if (dran) $('uhr-balken').style.transform = `scaleX(${Math.max(0, Math.min(1, (fristEnde - performance.now()) / 60_000))})`;
   $('uhr').classList.toggle('knapp', rest <= 10);
-  if (frist?.art === 'runde' && !$('pause').hidden && $('pause-knopf').hidden) $('pause-text').textContent = rest ? `Nächste Runde in ${rest} s` : 'Nächste Runde …';
+  if (frist?.art === 'runde' && pauseZaehlt) $('pause-text').textContent = rest ? `Nächste Runde in ${rest} s` : 'Nächste Runde …';
+  const { naechste, laeuft } = stand.blinds;
+  $('blind-uhr').hidden = !naechste;
+  if (naechste) {
+    const min = Math.ceil((naechste.rest - (laeuft ? performance.now() - standSeit : 0)) / 60_000);
+    setzeText('blind-uhr', `${min > 0 ? `in ${min} min` : 'gleich'} ${zahl(naechste.klein)}/${zahl(naechste.gross)}`);
+  }
 }
 setInterval(tickt, 250);
 

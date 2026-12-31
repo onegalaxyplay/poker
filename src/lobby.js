@@ -9,6 +9,8 @@ import { Regelfehler } from './regelfehler.js';
 const VERBINDUNGEN = 32;                    // je Lobby, reicht für 8 Spieler mit mehreren Geräten
 const LAENGE = 512;                         // Zeichen je Nachricht
 const BREMSE = { anzahl: 30, ms: 10_000 };  // Nachrichten je Verbindung
+const REAKTIONEN = 6;                       // so viele Emojis bietet die Seite an, geschickt wird nur die Nummer
+const REAKTION_ALLE = 1000;                 // ms zwischen zwei Reaktionen eines Spielers
 
 export const ENDE = { entfernt: 4003, unbekannt: 4004, voll: 4013, zuviel: 4029, verlassen: 4000 };
 
@@ -16,17 +18,19 @@ const BEFEHLE = {
   verlassen: (raum, id, n, jetzt) => Raum.verlassen(raum, id, jetzt),
   entfernen: (raum, id, n, jetzt) => Raum.entfernen(raum, id, n.spieler, jetzt),
   bot: (raum, id, n, jetzt) => Raum.botDazu(raum, id, jetzt),
-  einstellen: (raum, id, n) => Raum.einstellen(raum, id, n),
+  einstellen: (raum, id, n, jetzt) => Raum.einstellen(raum, id, n, jetzt),
   starten: (raum, id, n, jetzt) => Raum.starten(raum, id, jetzt),
   aktion: (raum, id, n, jetzt) => Raum.aktion(raum, id, n, jetzt),
   weiterspielen: (raum, id, n, jetzt) => Raum.weiterspielen(raum, id, jetzt),
   nachkaufen: (raum, id, n, jetzt) => Raum.nachkaufen(raum, id, jetzt),
+  zeigen: (raum, id, n, jetzt) => Raum.zeigen(raum, id, jetzt),
 };
 
 export class Lobby extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.takt = new Map();
+    this.reagiert = new Map();
     this.test = env.TESTZEITEN ? JSON.parse(env.TESTZEITEN) : {};   // nur in den Tests gesetzt: kürzere Fristen
     // Lebenszeichen der offenen Seiten beantwortet Cloudflare selbst, ohne das Objekt zu wecken
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -100,6 +104,7 @@ export class Lobby extends DurableObject {
         sende(ws, { typ: 'sitz', token: s.token });   // nur an diese eine Verbindung
       } else {
         if (id === null || !Raum.finde(raum, id)) return;
+        if (nachricht.typ === 'reaktion') return this.reaktion(id, nachricht.welche, jetzt);
         BEFEHLE[nachricht.typ](raum, id, nachricht, jetzt);
         if (nachricht.typ === 'verlassen') for (const x of this.offene()) if (nummer(x) === id) schliesse(x, ENDE.verlassen, 'verlassen');
       }
@@ -127,6 +132,13 @@ export class Lobby extends DurableObject {
   }
 
   async webSocketError(ws) { await this.webSocketClose(ws); }
+
+  // Geht einmal an alle und wird nirgends gespeichert
+  reaktion(id, welche, jetzt) {
+    if (!Number.isInteger(welche) || welche < 0 || welche >= REAKTIONEN || jetzt - (this.reagiert.get(id) ?? 0) < REAKTION_ALLE) return;
+    this.reagiert.set(id, jetzt);
+    for (const ws of this.offene()) if (nummer(ws) !== null) sende(ws, { typ: 'reaktion', von: id, welche });
+  }
 
   zuSchnell(ws) {
     const jetzt = Date.now();
@@ -169,7 +181,7 @@ function lies(text) {
   try {
     const n = JSON.parse(text);
     const bekannt = n && typeof n === 'object' && !Array.isArray(n) && typeof n.typ === 'string'
-      && (n.typ === 'beitreten' || Object.hasOwn(BEFEHLE, n.typ));
+      && (n.typ === 'beitreten' || n.typ === 'reaktion' || Object.hasOwn(BEFEHLE, n.typ));
     return bekannt ? n : null;
   } catch { return null; }
 }

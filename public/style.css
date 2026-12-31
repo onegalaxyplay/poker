@@ -144,13 +144,16 @@ body {
 .leute + p { margin-top: 8px; }
 .bilanz { font-weight: 650; font-variant-numeric: tabular-nums; }
 .bilanz.plus { color: color-mix(in srgb, var(--gruen) 78%, var(--text)); }
+#sieger { border-color: var(--gold); }
+#sieger h2 { font-size: 24px; }
 .marke { display: inline-block; margin-left: 6px; padding: 1px 9px; border: 1px solid var(--rand-stark); border-radius: 999px; font-size: 12.5px; font-weight: 550; color: var(--text-leise); white-space: nowrap; }
 
 /* ---------- Tisch ---------- */
 
 #ansicht-tisch { max-width: 560px; padding: 8px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left)); grid-template-rows: auto auto auto 1fr auto; align-content: stretch; gap: 12px; }
-.tischkopf { display: flex; align-items: center; justify-content: space-between; }
-.tischkopf h1 { font-weight: 500; }
+.tischkopf { display: flex; align-items: center; gap: 8px; }
+.tischkopf h1 { flex: 1; min-width: 0; font-weight: 500; line-height: 1.3; font-variant-numeric: tabular-nums; }
+#blind-uhr { display: block; }
 
 .tisch { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 10px; align-items: center; justify-items: center; min-height: 150px; }
 /* reicht bis hinter die Tischkarten, dort endet der eigene Faden */
@@ -206,11 +209,11 @@ body {
   box-shadow: 0 2px 8px rgba(var(--schatten), .08);
 }
 .karte b { font-size: 26px; line-height: 1; font-weight: 700; letter-spacing: -.04em; }
-.karte svg { width: 25px; height: 25px; fill: currentColor; }
+.karte svg { flex: none; width: 25px; height: 25px; fill: currentColor; }
 .karte.leer { border-style: dashed; background: var(--hintergrund); box-shadow: none; }
 .karte.weg { opacity: .4; }
 .karte.gewinnt { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 32%, transparent); }
-.karte.mini { width: 42px; height: 28px; padding: 0 5px; flex-direction: row; justify-content: center; gap: 3px; border-radius: 8px; box-shadow: none; }
+.karte.mini { width: 42px; height: 28px; padding: 0 1px; flex-direction: row; justify-content: center; gap: 3px; border-radius: 8px; box-shadow: none; }
 .karte.mini b { font-size: 16px; }
 .karte.mini svg { width: 14px; height: 14px; }
 .karte.mini.gewinnt { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 32%, transparent); }
@@ -221,6 +224,28 @@ body {
 .ansagen { display: grid; align-content: start; gap: 4px; min-height: 66px; text-align: center; }
 .ansage { font-size: 16px; line-height: 1.35; font-weight: 650; white-space: pre-line; text-wrap: balance; }
 .verlauf { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; font-size: 13.5px; color: var(--text-leise); font-variant-numeric: tabular-nums; }
+
+/* ---------- Reaktionen und Spickzettel ---------- */
+
+.reaktionen { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.rufe { position: fixed; z-index: 5; inset: 0; pointer-events: none; overflow: hidden; }
+.ruf { position: absolute; transform: translate(-50%, -78%); font-size: 40px; line-height: 1; animation: rufen 2.6s var(--sanft) both; }
+@keyframes rufen {
+  from { opacity: 0; transform: translate(-50%, -20%) scale(.5); }
+  12% { opacity: 1; transform: translate(-50%, -78%) scale(1.12); }
+  20%, 75% { opacity: 1; transform: translate(-50%, -78%); }
+  to { opacity: 0; transform: translate(-50%, -120%); }
+}
+
+#d-haende { max-height: calc(100dvh - 24px); padding: 16px; overflow-y: auto; }
+.haende > li { display: flex; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 5px 8px; border: 1.5px solid transparent; border-radius: 14px; }
+.haende > .jetzt { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.haende p { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.25; }
+.haende p .klein { display: block; }
+.haende .offen { flex: none; gap: 3px; margin: 0; }
+.haende .karte { width: 33px; padding: 0; gap: 1px; }
+.haende .karte b { font-size: 14px; }
+.haende .karte svg { width: 12px; height: 12px; }
 
 /* ---------- Eigene Hand ---------- */
 
@@ -235,6 +260,8 @@ body {
 .worte { font-size: 16.5px; line-height: 1.3; font-weight: 650; }
 .drei { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .hand .knopf { min-height: 50px; padding-inline: 8px; font-variant-numeric: tabular-nums; }
+.hand .rund { min-height: 44px; padding: 0; font-size: 20px; }
+.hand .reaktionen .knopf { min-height: 46px; padding: 0; font-size: 23px; line-height: 1; color: var(--text); }
 .pause { display: grid; gap: 10px; min-height: 50px; align-content: center; text-align: center; color: var(--text-leise); font-variant-numeric: tabular-nums; }
 .pause.mit-knopf { grid-template-columns: minmax(0, 1fr) auto; align-items: center; text-align: left; }
 .pause .knopf { padding-inline: 20px; }
@@ -252,7 +279,7 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius
 
 .nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-@media (max-width: 359px) { .chips .wort { display: none; } .karte { width: 48px; height: 68px; } .tischkarten { gap: 6px; } .hand .knopf { font-size: 15px; } }
+@media (max-width: 359px) { .chips .wort { display: none; } .karte { width: 48px; height: 68px; } .tischkarten { gap: 6px; } .hand .knopf { font-size: 15px; } .platz .mini { width: 34px; gap: 2px; } .platz .mini b { font-size: 15px; } .platz .mini svg { width: 11px; height: 11px; } .haende .offen { gap: 2px; } .haende .karte { width: 30px; } }
 /* Niedrige Bildschirme: Auch zu acht sollen die Tischkarten über dem Handfeld zu sehen sein */
 @media (max-height: 640px) and (max-width: 599px) {
   #ansicht-tisch { gap: 7px; padding-top: 5px; }
@@ -276,6 +303,7 @@ input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius
 .knopf.leise { font-size: 14.5px; color: var(--text-leise); border-color: var(--rand); }
 .knopf.haupt, .knopf.haupt:hover:not(:disabled) { min-height: 52px; border-color: var(--marke-hg); background: var(--marke-hg); color: var(--marke-text); font-weight: 650; }
 .knopf.gefahr { border-color: var(--rot); color: color-mix(in srgb, var(--rot) 78%, var(--text)); }
+.knopf.rund { flex: none; width: 44px; padding: 0; text-align: center; }
 .zwei { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
 .felder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -290,6 +318,9 @@ input[type="text"] {
 }
 input[type="text"]:focus { background: var(--flaeche); border-color: var(--blau); box-shadow: 0 0 0 4px color-mix(in srgb, var(--blau) 20%, transparent); }
 input[aria-invalid="true"] { border-color: var(--rot); }
+.haken { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+.haken input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--marke-hg); cursor: pointer; }
+.haken small { display: block; font-size: 13.5px; font-weight: 400; line-height: 1.4; color: var(--text-leise); }
 ::placeholder { color: var(--text-leise); opacity: 1; }
 .codezeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 #code { text-transform: uppercase; letter-spacing: .08em; }

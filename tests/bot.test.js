@@ -68,7 +68,7 @@ test('Bots spielen vernünftig: Sie schlagen Zufall und stures Mitgehen, Asse fo
       while (!r.ergebnis) {
         if (r.offen) { Poker.deckeAuf(r); continue; }
         const { id } = r.spieler[r.dran], moeglich = Poker.moeglich(r, id);
-        const sicht = { ich: id, einstellungen: { klein: 5, gross: 10 }, runde: { tisch: r.tisch, hoch: r.hoch, pot: Poker.potGesamt(r), moeglich }, spieler: r.spieler.map((s) => ({ id: s.id, chips: s.chips, hand: { raus: s.raus, einsatz: s.einsatz, karten: s.id === id ? s.karten : null } })) };
+        const sicht = { ich: id, blinds: { klein: 5, gross: 10 }, runde: { tisch: r.tisch, hoch: r.hoch, pot: Poker.potGesamt(r), moeglich }, spieler: r.spieler.map((s) => ({ id: s.id, chips: s.chips, hand: { raus: s.raus, einsatz: s.einsatz, karten: s.id === id ? s.karten : null } })) };
         const zug = id === 0 ? entscheide(sicht, mut, w.bruch) : gegner(moeglich, w);
         if (id === 0 && !r.tisch.length && r.spieler[0].karten.every((k) => k[0] === 'A')) assert.notEqual(zug.art, 'fold');
         Poker.handle(r, id, zug);

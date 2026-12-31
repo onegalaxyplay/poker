@@ -15,6 +15,8 @@ export const ZEITEN = {
   bot: SEKUNDE,               // Bots „überlegen“ ein- bis zweieinhalbmal so lang, damit man mitkommt
   aufdecken: 1.6 * SEKUNDE,   // alle All-in: Abstand zwischen den Tischkarten
   ergebnis: 8 * SEKUNDE,      // Ergebnis stehen lassen, dann nächste Runde
+  zeigen: 5 * SEKUNDE,        // freiwillig gezeigte Karten bleiben mindestens so lange liegen
+  stufe: 10 * MINUTE,         // steigende Blinds: nächste Stufe
   anlauf: 3 * SEKUNDE,        // wieder genug Spieler: kurz warten, dann geht es weiter
   host: 2 * MINUTE,           // Host ohne Verbindung: danach rückt jemand nach
   verlassen: 120 * MINUTE,    // niemand mehr da: Lobby löschen
@@ -56,7 +58,7 @@ export function neuerRaum(code, jetzt, zeiten = {}) {
   return {
     code,
     zeiten: { ...ZEITEN, ...zeiten },
-    einstellungen: { startchips: 1000, klein: 5, gross: 10 },
+    einstellungen: { startchips: 1000, klein: 5, gross: 10, steigen: false, turnier: false },
     host: null,
     spieler: [],            // { id, token, name, platz, chips, bekommen, kaeufe, verbunden, getrenntSeit, aussetzen }, Bots dazu { bot: { mut } }
     gegangen: [],           // { name, bilanz, kaeufe }: wer mit Gewinn oder Verlust aufgestanden ist
@@ -66,7 +68,9 @@ export function neuerRaum(code, jetzt, zeiten = {}) {
     nummer: 0,              // der wievielten Runde
     button: null, letzterBB: null,   // Plätze, nicht Spieler: So wandern sie auch weiter, wenn jemand geht
     runde: null,
-    frist: null,            // { art: 'zug' | 'aufdecken' | 'runde', um }, es läuft immer höchstens eine
+    spielzeit: 0, rundeSeit: null,   // für steigende Blinds: bisher gespielt, ohne Pausen, und Beginn der laufenden Runde
+    sieger: null,           // { id, name, vorzeitig } des letzten Turniers
+    frist: null,            // { art: 'zug' | 'bot' | 'aufdecken' | 'runde', um }, es läuft immer höchstens eine
     lebenszeichen: jetzt,
   };
 }
@@ -74,12 +78,15 @@ export function neuerRaum(code, jetzt, zeiten = {}) {
 export const finde = (raum, id) => raum.spieler.find((s) => s.id === id) ?? null;
 const pruefeHost = (raum, id) => { if (raum.host !== id) verbiete('Das kann nur der Host.'); };
 const menschen = (raum) => raum.spieler.filter((s) => !s.bot);
+const imTurnier = (raum) => raum.laeuft && raum.einstellungen.turnier;
 
 function setzeHin(raum, mehr, jetzt) {
   const belegt = new Set(raum.spieler.map((s) => s.platz));
   const platz = Array.from({ length: PLAETZE }, (_, i) => i).find((i) => !belegt.has(i));
   if (platz === undefined) verbiete('Der Tisch ist voll.');
-  const neu = { id: raum.naechsteId++, platz, chips: raum.einstellungen.startchips, bekommen: raum.einstellungen.startchips, kaeufe: 0, verbunden: true, getrenntSeit: null, aussetzen: false, ...mehr };
+  // Ins laufende Turnier steigt niemand ein, sonst wäre Gehen und Wiederkommen ein Nachkauf
+  const chips = imTurnier(raum) ? 0 : raum.einstellungen.startchips;
+  const neu = { id: raum.naechsteId++, platz, chips, bekommen: chips, kaeufe: 0, verbunden: true, getrenntSeit: null, aussetzen: false, ...mehr };
   raum.spieler.push(neu);
   if (!neu.bot) raum.host ??= neu.id;
   gleicheAb(raum, jetzt);
@@ -92,8 +99,8 @@ export function beitreten(raum, { name, token }, jetzt) {
   if (alt) return alt;
   const sauber = saubererName(name);
   if (!sauber) verbiete('Bitte gib einen Spitznamen ein.');
-  // Am vollen Tisch macht der zuletzt dazugekommene Bot Platz
-  const bot = raum.spieler.findLast((s) => s.bot);
+  // Am vollen Tisch macht der zuletzt dazugekommene Bot Platz, im Turnier zuerst ein ausgeschiedener
+  const bot = raum.spieler.findLast((s) => s.bot && !s.chips) ?? raum.spieler.findLast((s) => s.bot);
   if (bot && raum.spieler.length === PLAETZE) verlassen(raum, bot.id, jetzt);
   return setzeHin(raum, { token: neuesToken(), name: freierName(raum, sauber) }, jetzt);
 }
@@ -135,14 +142,36 @@ export function entfernen(raum, id, ziel, jetzt) {
   verlassen(raum, ziel, jetzt);
 }
 
-export function einstellen(raum, id, { startchips, klein, gross }) {
+export function einstellen(raum, id, { startchips, klein, gross, steigen, turnier }, jetzt) {
   pruefeHost(raum, id);
+  const alt = raum.einstellungen;
   if (![startchips, klein, gross].every(Number.isSafeInteger)) verbiete('Bitte nur ganze Zahlen eingeben.');
   if (klein < 1 || gross < klein) verbiete('Der Big Blind muss mindestens so groß sein wie der Small Blind.');
   if (startchips < 2 * gross) verbiete('Die Startchips müssen für mindestens zwei Big Blinds reichen.');
   if (startchips > 1_000_000) verbiete('Höchstens 1.000.000 Startchips.');
-  raum.einstellungen = { startchips, klein, gross };
-  if (!raum.laeuft) for (const s of raum.spieler) s.chips = s.bekommen = startchips;
+  raum.einstellungen = { startchips, klein, gross, steigen: typeof steigen === 'boolean' ? steigen : alt.steigen, turnier: typeof turnier === 'boolean' ? turnier : alt.turnier };
+  // Andere Blinds: Die Stufen beginnen von vorn
+  if (klein !== alt.klein || gross !== alt.gross || raum.einstellungen.steigen !== alt.steigen) stelleBlindUhr(raum, jetzt);
+  if (!raum.laeuft) for (const s of raum.spieler) teileAus(raum, s);
+  gleicheAb(raum, jetzt);
+}
+
+/* ---------- Steigende Blinds ---------- */
+
+// Mal 2, 3, 4, 6, 8, 12, 16 …, nach 20 Stufen ist Schluss
+const STUFEN = 20;
+const faktor = (n) => (n === 0 ? 1 : (n % 2 ? 2 : 3) * 2 ** Math.floor((n - 1) / 2));
+const spielzeit = (raum, jetzt) => raum.spielzeit + (raum.rundeSeit === null ? 0 : jetzt - raum.rundeSeit);
+function stelleBlindUhr(raum, jetzt) {
+  raum.spielzeit = 0;
+  if (raum.rundeSeit !== null) raum.rundeSeit = jetzt;
+}
+
+function blinds(raum, jetzt) {
+  const { klein, gross, steigen } = raum.einstellungen, zeit = spielzeit(raum, jetzt);
+  const stufe = steigen ? Math.min(STUFEN, Math.floor(zeit / raum.zeiten.stufe)) : 0;
+  const mal = (n) => ({ klein: klein * faktor(n), gross: gross * faktor(n) });
+  return { ...mal(stufe), naechste: steigen && stufe < STUFEN ? { ...mal(stufe + 1), rest: (stufe + 1) * raum.zeiten.stufe - zeit } : null };
 }
 
 /* ---------- Bilanz: Chips minus alles, was jemand am Tisch bekommen hat ---------- */
@@ -167,14 +196,26 @@ function merkePot(raum, r) {
   if (betrag > (raum.groessterPot?.betrag ?? 0)) raum.groessterPot = { betrag, namen: gewinne.map((g) => g.name), hand: gewinne.length === 1 ? gewinne[0].hand : null };
 }
 
+// Vor dem Start bekommen alle gleich viel, die Bilanz bleibt über mehrere Turniere stehen
+function teileAus(raum, s) {
+  const bisher = s.chips - s.bekommen;
+  s.chips = raum.einstellungen.startchips;
+  s.bekommen = s.chips - bisher;
+}
+
 function neueChips(raum, s) {
   s.chips = raum.einstellungen.startchips;
   s.bekommen += s.chips;
   s.kaeufe++;
 }
 
-// Gespeicherte Lobbys von vor der Bilanz: Sie zählt dort ab jetzt
+// Lobbys, die eine ältere Version gespeichert hat: Was es damals nicht gab, beginnt jetzt
 export function ergaenze(raum) {
+  raum.zeiten = { ...ZEITEN, ...raum.zeiten };
+  raum.einstellungen = { steigen: false, turnier: false, ...raum.einstellungen };
+  raum.spielzeit ??= 0;
+  raum.rundeSeit ??= null;
+  raum.sieger ??= null;
   raum.gegangen ??= [];
   raum.groessterPot ??= null;
   for (const s of raum.spieler) { s.kaeufe ??= 0; s.bekommen ??= bilanz(raum, { ...s, bekommen: 0 }); }
@@ -183,17 +224,33 @@ export function ergaenze(raum) {
 /* ---------- Spiel ---------- */
 
 const inRunde = (raum, id) => Boolean(raum.runde && !raum.runde.ergebnis && raum.runde.spieler.some((s) => s.id === id));
-// Bots kaufen von selbst nach, sind also immer bereit
-const spielbereit = (raum) => raum.spieler.filter((s) => s.bot || (s.chips > 0 && !s.aussetzen)).sort((a, b) => a.platz - b.platz);
+// Sonst kaufen Bots von selbst nach und Aussetzende bekommen keine Karten. Im Turnier zahlt auch die Blinds,
+// wer nicht da ist: Sonst könnte man sich ins Finale warten.
+const spielbereit = (raum) => raum.spieler.filter((s) => (imTurnier(raum) ? s.chips > 0 : s.bot || (s.chips > 0 && !s.aussetzen))).sort((a, b) => a.platz - b.platz);
 // Ohne einen Menschen am Tisch hören die Bots auf, sonst spielten sie allein weiter
-const genugDa = (raum) => { const da = spielbereit(raum); return da.length > 1 && da.some((s) => !s.bot); };
+const genugDa = (raum) => { const da = spielbereit(raum); return da.length > 1 && da.some((s) => !s.bot && !s.aussetzen); };
 
 export function starten(raum, id, jetzt) {
   pruefeHost(raum, id);
   if (raum.laeuft) return;
-  if (!genugDa(raum)) verbiete('Ihr braucht mindestens zwei Spieler.');
+  if (raum.spieler.filter((s) => !s.aussetzen).length < 2) verbiete('Ihr braucht mindestens zwei Spieler.');
+  finde(raum, id).aussetzen = false;
+  for (const s of raum.spieler) teileAus(raum, s);
+  raum.sieger = null;
+  stelleBlindUhr(raum, jetzt);
   raum.laeuft = true;
   neueRunde(raum, jetzt);
+}
+
+// Das Turnier ist vorbei, wenn nur noch einer Chips hat. Sind alle Menschen raus, spielen die Bots
+// es nicht unter sich aus: Dann gewinnt, wer die meisten Chips hat.
+function turnierVorbei(raum) {
+  if (!imTurnier(raum)) return false;
+  const da = raum.spieler.filter((s) => s.chips > 0).sort((a, b) => b.chips - a.chips);
+  if (da.length > 1 && da.some((s) => !s.bot)) return false;
+  raum.sieger = da.length ? { id: da[0].id, name: da[0].name, vorzeitig: da.length > 1 } : null;
+  Object.assign(raum, { laeuft: false, runde: null, frist: null });
+  return true;
 }
 
 export function aktion(raum, id, { art, betrag, zug }, jetzt) {
@@ -206,11 +263,21 @@ export function aktion(raum, id, { art, betrag, zug }, jetzt) {
 
 export function weiterspielen(raum, id, jetzt) {
   finde(raum, id).aussetzen = false;
+  if (raum.frist?.art === 'zug' && raum.runde.spieler[raum.runde.dran].id === id) raum.frist = null;   // wieder da: volle Zugzeit
   gleicheAb(raum, jetzt);
+}
+
+// Wer gewinnt, weil alle anderen gefoldet haben, darf seine Karten freiwillig zeigen
+export function zeigen(raum, id, jetzt) {
+  const r = raum.runde, s = r?.spieler.find((x) => x.id === id && !x.weg && !x.raus);
+  if (!s || !r.ergebnis || r.ergebnis.showdown || s.gezeigt) return;
+  s.gezeigt = true;
+  if (raum.frist) raum.frist.um = Math.max(raum.frist.um, jetzt + raum.zeiten.zeigen);
 }
 
 export function nachkaufen(raum, id, jetzt) {
   const s = finde(raum, id);
+  if (imTurnier(raum)) verbiete('Im Turnier gibt es keine neuen Chips.');
   if (s.chips > 0 || inRunde(raum, id)) verbiete('Neue Chips gibt es erst, wenn deine alle sind.');
   neueChips(raum, s);
   s.aussetzen = false;
@@ -218,8 +285,11 @@ export function nachkaufen(raum, id, jetzt) {
 }
 
 function neueRunde(raum, jetzt, deck = mischen(neuesDeck())) {
+  raum.spielzeit = spielzeit(raum, jetzt);
+  raum.rundeSeit = null;
+  if (turnierVorbei(raum)) return;
   if (!genugDa(raum)) { raum.runde = null; raum.frist = null; return; }
-  for (const s of raum.spieler) if (s.bot && !s.chips) neueChips(raum, s);
+  if (!imTurnier(raum)) for (const s of raum.spieler) if (s.bot && !s.chips) neueChips(raum, s);
   const sitze = spielbereit(raum);
   const nachPlatz = (platz) => sitze.find((s) => s.platz > platz) ?? sitze[0];
   let button = raum.button === null ? sitze[0] : nachPlatz(raum.button);
@@ -227,7 +297,8 @@ function neueRunde(raum, jetzt, deck = mischen(neuesDeck())) {
   if (sitze.length === 2 && nachPlatz(button.platz).platz === raum.letzterBB) button = nachPlatz(button.platz);
   raum.button = button.platz;
   raum.nummer++;
-  const { klein, gross } = raum.einstellungen;
+  const { klein, gross } = blinds(raum, jetzt);
+  raum.rundeSeit = jetzt;
   raum.runde = Poker.neueRunde({ nummer: raum.nummer, sitze, button: button.platz, klein, gross, deck });
   raum.letzterBB = raum.runde.spieler[raum.runde.bb].platz;
   raum.frist = null;
@@ -244,19 +315,20 @@ function gleicheAb(raum, jetzt) {
   }
   if (r && !r.ergebnis) {
     if (raum.frist?.zug !== r.zug) {
-      const bot = !r.offen && finde(raum, r.spieler[r.dran].id)?.bot;
-      raum.frist = { art: r.offen ? 'aufdecken' : bot ? 'bot' : 'zug', um: jetzt + (r.offen ? z.aufdecken : bot ? bedenkzeit(raum) : z.zug), zug: r.zug };
+      const s = r.offen ? null : finde(raum, r.spieler[r.dran].id);
+      // Im Turnier ist auch dran, wer aussetzt. Darauf wartet niemand eine Minute.
+      raum.frist = { art: r.offen ? 'aufdecken' : s?.bot ? 'bot' : 'zug', um: jetzt + (r.offen ? z.aufdecken : s?.bot ? bedenkzeit(raum) : s?.aussetzen ? z.bot : z.zug), zug: r.zug };
     }
   } else if (r && raum.frist?.art !== 'runde') {
     raum.frist = { art: 'runde', um: jetzt + z.ergebnis };
-  } else if (!r && raum.laeuft) {
+  } else if (!r && raum.laeuft && !turnierVorbei(raum)) {
     raum.frist = !genugDa(raum) ? null : raum.frist ?? { art: 'runde', um: jetzt + z.anlauf };
   }
 }
 
 // Zufällig, damit die Zeit nichts über die Karten verrät. Sind alle Menschen raus, geht es zügig weiter.
 function bedenkzeit(raum) {
-  const zeit = raum.zeiten.bot ?? ZEITEN.bot;
+  const zeit = raum.zeiten.bot;
   const zugesehen = raum.runde.spieler.every((s) => s.raus || finde(raum, s.id)?.bot);
   return Math.round(zeit * (zugesehen ? .7 : 1 + 1.5 * Math.random()));
 }
@@ -305,14 +377,19 @@ export function erledige(raum, jetzt) {
 
 // Positivliste: Jede Nachricht wird neu aufgebaut, der gespeicherte Raum wird nie als Ganzes gesendet.
 export function sichtFuer(raum, id, jetzt) {
-  const r = raum.runde;
+  const r = raum.runde, e = raum.einstellungen, b = blinds(raum, jetzt);
   return {
     typ: 'stand',
     code: raum.code,
     ich: id,
     host: raum.host,
     laeuft: raum.laeuft,
-    einstellungen: { startchips: raum.einstellungen.startchips, klein: raum.einstellungen.klein, gross: raum.einstellungen.gross },
+    einstellungen: { startchips: e.startchips, klein: e.klein, gross: e.gross, steigen: e.steigen, turnier: e.turnier },
+    // In der laufenden Runde gelten ihre Blinds, auch wenn die nächste Stufe schon erreicht ist
+    blinds: r && !r.ergebnis && r.gross !== b.gross
+      ? { klein: r.klein, gross: r.gross, naechste: { klein: b.klein, gross: b.gross, rest: 0 }, laeuft: true }
+      : { ...b, laeuft: raum.rundeSeit !== null },
+    sieger: raum.sieger && { id: raum.sieger.id, name: raum.sieger.name, vorzeitig: raum.sieger.vorzeitig },
     spieler: raum.spieler.map((s) => ({
       id: s.id, name: s.name, bot: Boolean(s.bot), platz: s.platz, chips: s.chips, verbunden: s.verbunden, aussetzen: s.aussetzen,
       bilanz: bilanz(raum, s), kaeufe: s.kaeufe,
@@ -327,14 +404,14 @@ export function sichtFuer(raum, id, jetzt) {
   };
 }
 
-// Fremde Karten nur, wenn sie offen auf dem Tisch liegen: beim Showdown oder wenn alle All-in sind
+// Fremde Karten nur, wenn sie offen auf dem Tisch liegen: beim Showdown, wenn alle All-in sind oder freiwillig gezeigt
 function handSicht(r, wessen, fuer) {
   const s = r.spieler.find((x) => x.id === wessen && !x.weg);
   if (!s) return null;
-  const offen = !s.raus && (r.offen || Boolean(r.ergebnis?.showdown));
+  const offen = !s.raus && (r.offen || Boolean(r.ergebnis?.showdown) || Boolean(s.gezeigt));
   const i = r.spieler.indexOf(s);
   return {
-    einsatz: s.einsatz, raus: s.raus, allin: !s.raus && !r.ergebnis && s.chips === 0,
+    einsatz: s.einsatz, raus: s.raus, gezeigt: Boolean(s.gezeigt), allin: !s.raus && !r.ergebnis && s.chips === 0,
     rolle: i === r.button ? (i === r.sb ? 'D/SB' : 'D') : i === r.sb ? 'SB' : i === r.bb ? 'BB' : null,
     karten: wessen === fuer || offen ? [...s.karten] : null,
     worte: wessen === fuer || offen ? inWorten([...s.karten, ...r.tisch]) : null,

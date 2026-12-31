@@ -109,6 +109,30 @@ test('Zwei Geräte auf einem Platz, Entfernen und Verlassen', async () => {
   assert.equal(await anna.zu, 4000);
 });
 
+test('Reaktionen: kommen bei allen an, höchstens eine je Sekunde, nichts davon wird gespeichert', async () => {
+  const { code } = await server.neueLobby();
+  const anna = await new Client(server, code, { name: 'Anna' }).da();
+  const ben = await new Client(server, code, { name: 'Ben' }).da();
+  const rufe = (c) => c.alles.map((x) => JSON.parse(x)).filter((n) => n.typ === 'reaktion');
+  await pause(100);
+  const staende = ben.alles.length;
+  for (const welche of [-1, 6, 1.5, '1', null, undefined, { a: 1 }]) anna.sende({ typ: 'reaktion', welche });
+  anna.sende({ typ: 'reaktion', welche: 2 });
+  anna.sende({ typ: 'reaktion', welche: 3 });
+  ben.sende({ typ: 'reaktion', welche: 5, von: anna.stand.ich, text: 'Hallo' });
+  await ben.bis((c) => rufe(c).length === 2, 'zwei Reaktionen');
+  await pause(150);
+  const soll = [{ typ: 'reaktion', von: anna.stand.ich, welche: 2 }, { typ: 'reaktion', von: ben.stand.ich, welche: 5 }];
+  for (const c of [anna, ben]) assert.deepEqual(rufe(c).sort((a, b) => a.von - b.von), soll);
+  assert.equal(ben.alles.length, staende + 2, 'kein neuer Stand');
+  const fremd = new Client(server, code);
+  await pause(150);
+  fremd.sende({ typ: 'reaktion', welche: 1 });
+  await pause(150);
+  assert.equal(rufe(anna).length, 2, 'nur wer am Tisch sitzt');
+  await fremd.trenne();
+});
+
 test('Abgelehnt: fremde Seite, unbekannter Code, kaputte Nachrichten', async () => {
   const { code } = await server.neueLobby();
   assert.ok((await server.neueLobby('https://boese.example')).fehler);

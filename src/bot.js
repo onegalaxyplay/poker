@@ -32,7 +32,7 @@ export function gewinnchance(karten, tisch, gegner, zufall = Math.random) {
   return summe / versuche;
 }
 
-export function entscheide({ runde: r, spieler, ich, einstellungen: { klein, gross } }, mut, zufall = Math.random) {
+export function entscheide({ runde: r, spieler, ich, blinds: { klein, gross } }, mut, zufall = Math.random) {
   const { check, call, min, max } = r.moeglich, selbst = spieler.find((s) => s.id === ich);
   const gegner = spieler.filter((s) => s !== selbst && s.hand && !s.hand.raus);
   const chance = gewinnchance(selbst.hand.karten, r.tisch, gegner.length, zufall);
