@@ -73,11 +73,9 @@ body {
 .mittig { text-align: center; }
 .rubrik { font-size: 13.5px; font-weight: 550; color: var(--text-leise); }
 
-/* Die vier Farben: jede hat ihr eigenes Zeichen, die Tönung hilft nur zusätzlich */
-[data-farbe="pik"] { --ton: var(--text); }
-[data-farbe="herz"] { --ton: color-mix(in srgb, var(--rot) 88%, var(--text)); }
-[data-farbe="karo"] { --ton: color-mix(in srgb, var(--blau) 84%, var(--text)); }
-[data-farbe="kreuz"] { --ton: color-mix(in srgb, var(--gruen) 78%, var(--text)); }
+/* Klassisch Schwarz und Rot, das Zeichen unterscheidet den Rest */
+[data-farbe="pik"], [data-farbe="kreuz"] { --ton: var(--text); }
+[data-farbe="herz"], [data-farbe="karo"] { --ton: color-mix(in srgb, var(--rot) 88%, var(--text)); }
 
 /* ---------- Seiten ---------- */
 
