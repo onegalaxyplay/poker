@@ -23,7 +23,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -94,6 +94,12 @@
     <button type="button" class="knopf haupt" id="starten" hidden>Spiel starten</button>
     <p id="starten-text" class="klein mittig" role="status" hidden></p>
   </div>
+
+  <section class="kasten" id="bilanz" aria-labelledby="t-bilanz" hidden>
+    <h2 id="t-bilanz">Bilanz <small id="bilanz-runden"></small></h2>
+    <ol id="bilanz-liste" class="leute"></ol>
+    <p class="klein" id="bilanz-pot"></p>
+  </section>
 
   <section class="kasten" aria-labelledby="t-einstellungen">
     <div class="zeile">
@@ -177,6 +183,6 @@
 
 <footer class="fusszeile">© 2026 Samuel Rodrigues · <a href="https://samuel.tools/">samuel.tools</a></footer>
 
-<script src="script.js?v=2"></script>
+<script src="script.js?v=3"></script>
 </body>
 </html>

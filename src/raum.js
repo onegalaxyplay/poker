@@ -58,7 +58,9 @@ export function neuerRaum(code, jetzt, zeiten = {}) {
     zeiten: { ...ZEITEN, ...zeiten },
     einstellungen: { startchips: 1000, klein: 5, gross: 10 },
     host: null,
-    spieler: [],            // { id, token, name, platz, chips, verbunden, getrenntSeit, aussetzen }, Bots dazu { bot: { mut } }
+    spieler: [],            // { id, token, name, platz, chips, bekommen, kaeufe, verbunden, getrenntSeit, aussetzen }, Bots dazu { bot: { mut } }
+    gegangen: [],           // { name, bilanz, kaeufe }: wer mit Gewinn oder Verlust aufgestanden ist
+    groessterPot: null,     // { betrag, namen, hand }
     naechsteId: 1,
     laeuft: false,          // vom Host gestartet
     nummer: 0,              // der wievielten Runde
@@ -77,7 +79,7 @@ function setzeHin(raum, mehr, jetzt) {
   const belegt = new Set(raum.spieler.map((s) => s.platz));
   const platz = Array.from({ length: PLAETZE }, (_, i) => i).find((i) => !belegt.has(i));
   if (platz === undefined) verbiete('Der Tisch ist voll.');
-  const neu = { id: raum.naechsteId++, platz, chips: raum.einstellungen.startchips, verbunden: true, getrenntSeit: null, aussetzen: false, ...mehr };
+  const neu = { id: raum.naechsteId++, platz, chips: raum.einstellungen.startchips, bekommen: raum.einstellungen.startchips, kaeufe: 0, verbunden: true, getrenntSeit: null, aussetzen: false, ...mehr };
   raum.spieler.push(neu);
   if (!neu.bot) raum.host ??= neu.id;
   gleicheAb(raum, jetzt);
@@ -123,6 +125,7 @@ export function verlassen(raum, id, jetzt) {
   if (raum.host === id) nachruecken(raum);
   raum.spieler = raum.spieler.filter((x) => x !== s);
   if (raum.runde) Poker.aufstehen(raum.runde, id);
+  merkeAbgang(raum, s);
   gleicheAb(raum, jetzt);
 }
 
@@ -139,7 +142,42 @@ export function einstellen(raum, id, { startchips, klein, gross }) {
   if (startchips < 2 * gross) verbiete('Die Startchips müssen für mindestens zwei Big Blinds reichen.');
   if (startchips > 1_000_000) verbiete('Höchstens 1.000.000 Startchips.');
   raum.einstellungen = { startchips, klein, gross };
-  if (!raum.laeuft) for (const s of raum.spieler) s.chips = startchips;
+  if (!raum.laeuft) for (const s of raum.spieler) s.chips = s.bekommen = startchips;
+}
+
+/* ---------- Bilanz: Chips minus alles, was jemand am Tisch bekommen hat ---------- */
+
+// Einsätze der laufenden Runde zählen noch als eigene, sonst schwankte die Bilanz mit jedem Zug
+function bilanz(raum, s) {
+  const r = raum.runde, hand = r && !r.ergebnis && r.spieler.find((x) => x.id === s.id);
+  return s.chips + (hand ? hand.gesamt : 0) - s.bekommen;
+}
+
+// Wer aufsteht, bleibt in der Bilanz, mit gleichem Namen als ein Eintrag. Einsätze der laufenden Runde sind verloren.
+// Zusammen ergeben alle nach jeder Runde 0.
+function merkeAbgang(raum, s) {
+  const mehr = s.chips - s.bekommen;
+  if (!mehr) return;
+  const alt = raum.gegangen.find((x) => x.name.toLowerCase() === s.name.toLowerCase());
+  if (alt) { alt.bilanz += mehr; alt.kaeufe += s.kaeufe; } else raum.gegangen.push({ name: s.name, bilanz: mehr, kaeufe: s.kaeufe });
+}
+
+function merkePot(raum, r) {
+  const betrag = Poker.potGesamt(r), { gewinne } = r.ergebnis;
+  if (betrag > (raum.groessterPot?.betrag ?? 0)) raum.groessterPot = { betrag, namen: gewinne.map((g) => g.name), hand: gewinne.length === 1 ? gewinne[0].hand : null };
+}
+
+function neueChips(raum, s) {
+  s.chips = raum.einstellungen.startchips;
+  s.bekommen += s.chips;
+  s.kaeufe++;
+}
+
+// Gespeicherte Lobbys von vor der Bilanz: Sie zählt dort ab jetzt
+export function ergaenze(raum) {
+  raum.gegangen ??= [];
+  raum.groessterPot ??= null;
+  for (const s of raum.spieler) { s.kaeufe ??= 0; s.bekommen ??= bilanz(raum, { ...s, bekommen: 0 }); }
 }
 
 /* ---------- Spiel ---------- */
@@ -174,14 +212,14 @@ export function weiterspielen(raum, id, jetzt) {
 export function nachkaufen(raum, id, jetzt) {
   const s = finde(raum, id);
   if (s.chips > 0 || inRunde(raum, id)) verbiete('Neue Chips gibt es erst, wenn deine alle sind.');
-  s.chips = raum.einstellungen.startchips;
+  neueChips(raum, s);
   s.aussetzen = false;
   gleicheAb(raum, jetzt);
 }
 
 function neueRunde(raum, jetzt, deck = mischen(neuesDeck())) {
   if (!genugDa(raum)) { raum.runde = null; raum.frist = null; return; }
-  for (const s of raum.spieler) if (s.bot && !s.chips) s.chips = raum.einstellungen.startchips;
+  for (const s of raum.spieler) if (s.bot && !s.chips) neueChips(raum, s);
   const sitze = spielbereit(raum);
   const nachPlatz = (platz) => sitze.find((s) => s.platz > platz) ?? sitze[0];
   let button = raum.button === null ? sitze[0] : nachPlatz(raum.button);
@@ -202,6 +240,7 @@ function gleicheAb(raum, jetzt) {
   if (r && !r.abgerechnet) {
     for (const s of raum.spieler) s.chips = r.spieler.find((x) => x.id === s.id && !x.weg)?.chips ?? s.chips;
     r.abgerechnet = Boolean(r.ergebnis);   // danach gehören die Chips wieder dem Raum, etwa zum Nachkaufen
+    if (r.ergebnis) merkePot(raum, r);
   }
   if (r && !r.ergebnis) {
     if (raum.frist?.zug !== r.zug) {
@@ -276,8 +315,12 @@ export function sichtFuer(raum, id, jetzt) {
     einstellungen: { startchips: raum.einstellungen.startchips, klein: raum.einstellungen.klein, gross: raum.einstellungen.gross },
     spieler: raum.spieler.map((s) => ({
       id: s.id, name: s.name, bot: Boolean(s.bot), platz: s.platz, chips: s.chips, verbunden: s.verbunden, aussetzen: s.aussetzen,
+      bilanz: bilanz(raum, s), kaeufe: s.kaeufe,
       hand: r ? handSicht(r, s.id, id) : null,
     })),
+    gegangen: raum.gegangen.map((s) => ({ name: s.name, bilanz: s.bilanz, kaeufe: s.kaeufe })),
+    gespielt: raum.nummer - (r && !r.ergebnis ? 1 : 0),
+    groessterPot: raum.groessterPot && { betrag: raum.groessterPot.betrag, namen: [...raum.groessterPot.namen], hand: raum.groessterPot.hand },
     runde: r && rundenSicht(r, id),
     // Restzeit statt Uhrzeit: Die Uhren der Handys gehen nicht gleich
     frist: raum.frist && { art: raum.frist.art, rest: Math.max(0, raum.frist.um - jetzt) },

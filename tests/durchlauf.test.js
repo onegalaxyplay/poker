@@ -40,11 +40,11 @@ test('Zwölf Runden zu viert, Neustart des Servers mitten in der Runde, Wiederei
     merke();
     if (nummer > 12) break;
     if (i === 5) {                                    // Neustart: Der Arbeitsspeicher ist weg
-      const vorher = clients.map((c) => [c.stand.ich, c.ich.hand.karten, c.ich.chips, runde(c).tisch, runde(c).pot]);
+      const vorher = clients.map((c) => [c.stand.ich, c.ich.hand.karten, c.ich.chips, c.ich.bilanz, runde(c).tisch, runde(c).pot]);
       clients.forEach((c, n) => archiv[n].push(...c.alles));
       await server.neustart();
       clients = await Promise.all(clients.map((c) => new Client(server, code, { token: c.token }).da()));
-      assert.deepEqual(clients.map((c) => [c.stand.ich, c.ich.hand.karten, c.ich.chips, runde(c).tisch, runde(c).pot]), vorher);
+      assert.deepEqual(clients.map((c) => [c.stand.ich, c.ich.hand.karten, c.ich.chips, c.ich.bilanz, runde(c).tisch, runde(c).pot]), vorher);
     }
     if (i === 12) {                                   // Bildschirmsperre: weg und zurück, während andere spielen
       const n = clients.findIndex((c) => !runde(c).moeglich), alt = clients[n];

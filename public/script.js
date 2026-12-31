@@ -266,6 +266,8 @@ function zeichneLobby() {
   $('bot-dazu').disabled = voll;
   $('bot-hinweis').hidden = !voll || !stand.spieler.some((s) => s.bot);
 
+  zeichneBilanz();
+
   $('einstellungen-text').textContent = `${zahl(startchips)} Startchips, Blinds ${zahl(klein)}/${zahl(gross)}`;
   $('e-auf').hidden = !host;
   if (!host) klappeEinstellungen(false);
@@ -286,6 +288,22 @@ function zeichneLobby() {
     : `Warte auf ${nenne(stand.host)}: Der Host startet das Spiel.`;
   $('starten-text').textContent = hinweis;
   $('starten-text').hidden = !hinweis;
+}
+
+// Gewinn und Verlust ohne die geschenkten Chips, auch von denen, die schon gegangen sind
+function zeichneBilanz() {
+  const { gespielt, groessterPot: pot } = stand;
+  $('bilanz').hidden = !gespielt;
+  if (!gespielt) return;
+  $('bilanz-runden').textContent = gespielt === 1 ? 'nach einer Runde' : `nach ${zahl(gespielt)} Runden`;
+  const alle = [...stand.spieler, ...stand.gegangen.map((s) => ({ ...s, weg: true }))].sort((a, b) => b.bilanz - a.bilanz);
+  $('bilanz-liste').replaceChildren(...alle.map((s) => {
+    const dazu = [s.kaeufe && (s.kaeufe === 1 ? 'einmal nachgekauft' : `${zahl(s.kaeufe)}-mal nachgekauft`), s.weg && 'nicht mehr am Tisch'].filter(Boolean).join(' · ');
+    return el('li', {},
+      el('div', { class: 'wer' }, el('b', {}, s.name), s.id === stand.ich && el('span', { class: 'marke' }, 'du'), dazu && el('span', { class: 'klein' }, dazu)),
+      el('span', { class: `bilanz ${s.bilanz > 0 ? 'plus' : ''}` }, `${s.bilanz > 0 ? '+' : s.bilanz < 0 ? '−' : ''}${zahl(Math.abs(s.bilanz))}`));
+  }));
+  $('bilanz-pot').textContent = pot ? [`Größter Pot: ${zahl(pot.betrag)}`, pot.namen.join(' und '), pot.hand].filter(Boolean).join(' · ') : '';
 }
 
 function fuelleEinstellungen() {

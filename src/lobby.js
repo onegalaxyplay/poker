@@ -38,6 +38,7 @@ export class Lobby extends DurableObject {
     if (this.raum) return this.raum;
     const raum = this.ctx.storage.kv.get('raum');
     if (!raum) return null;
+    Raum.ergaenze(raum);
     // Nach einem Neustart können Verbindungen weg sein, ohne dass jemand Bescheid gesagt hat
     const da = new Set(this.offene().map(nummer));
     for (const s of raum.spieler) Raum.setzeVerbunden(raum, s.id, da.has(s.id), Date.now());
