@@ -18,6 +18,14 @@
   --rot: #cf5540;
   --gruen: #4f9a68;
 
+  /* Karten sind auch im dunklen Design weiß, damit Schwarz und Rot echt bleiben */
+  --karte: #ffffff;
+  --karte-rand: #c9c5ba;
+  --karte-schwarz: #24231f;
+  --karte-rot: #ba4f3c;
+  --karte-schein: 32%;
+  --karte-weg: .4;
+
   --sanft: cubic-bezier(.22, .8, .26, 1);
   color-scheme: light dark;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
@@ -43,6 +51,9 @@
     --blau: #6ea3d8;
     --rot: #e57560;
     --gruen: #6fbb88;
+
+    --karte-schein: 75%;
+    --karte-weg: .58;
   }
 }
 
@@ -74,8 +85,8 @@ body {
 .rubrik { font-size: 13.5px; font-weight: 550; color: var(--text-leise); }
 
 /* Klassisch Schwarz und Rot, das Zeichen unterscheidet den Rest */
-[data-farbe="pik"], [data-farbe="kreuz"] { --ton: var(--text); }
-[data-farbe="herz"], [data-farbe="karo"] { --ton: color-mix(in srgb, var(--rot) 88%, var(--text)); }
+[data-farbe="pik"], [data-farbe="kreuz"] { --ton: var(--karte-schwarz); }
+[data-farbe="herz"], [data-farbe="karo"] { --ton: var(--karte-rot); }
 
 /* ---------- Seiten ---------- */
 
@@ -95,7 +106,7 @@ body {
 .kopfnetz { position: relative; display: grid; place-items: center; max-width: 360px; width: 100%; justify-self: center; }
 .faeden { grid-area: 1 / 1; display: block; width: 100%; }
 .faden line { stroke: var(--faden); stroke-width: 2.4; stroke-linecap: round; }
-.farbknoten circle { fill: var(--flaeche); stroke: var(--rand-stark); stroke-width: 1.5; }
+.farbknoten circle { fill: var(--karte); stroke: var(--karte-rand); stroke-width: 1.5; }
 .farbknoten use { fill: var(--ton); }
 .mitte {
   grid-area: 1 / 1;
@@ -203,18 +214,18 @@ body {
 .karte {
   flex: none; width: 54px; height: 74px; padding: 6px 0 7px;
   display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  border: 1.5px solid var(--rand-stark); border-radius: 12px; background: var(--flaeche); color: var(--ton);
+  border: 1.5px solid var(--karte-rand); border-radius: 12px; background: var(--karte); color: var(--ton);
   box-shadow: 0 2px 8px rgba(var(--schatten), .08);
 }
 .karte b { font-size: 26px; line-height: 1; font-weight: 700; letter-spacing: -.04em; }
 .karte svg { flex: none; width: 25px; height: 25px; fill: currentColor; }
-.karte.leer { border-style: dashed; background: var(--hintergrund); box-shadow: none; }
-.karte.weg { opacity: .4; }
-.karte.gewinnt { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 32%, transparent); }
+.karte.leer { border: 1.5px dashed var(--rand-stark); background: var(--hintergrund); box-shadow: none; }
+.karte.weg { opacity: var(--karte-weg); }
+.karte.gewinnt { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) var(--karte-schein), transparent); }
 .karte.mini { width: 42px; height: 28px; padding: 0 1px; flex-direction: row; justify-content: center; gap: 3px; border-radius: 8px; box-shadow: none; }
 .karte.mini b { font-size: 16px; }
 .karte.mini svg { width: 14px; height: 14px; }
-.karte.mini.gewinnt { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 32%, transparent); }
+.karte.mini.gewinnt { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) var(--karte-schein), transparent); }
 .offen { gap: 4px; margin: 2px 0; }
 .karte.neu:not(.leer) { animation: auflegen .35s var(--sanft) both; }
 @keyframes auflegen { from { opacity: 0; transform: translateY(-10px) scale(.94); } }
